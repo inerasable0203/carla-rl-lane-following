@@ -9,7 +9,7 @@
       "spawn_point_index": 0,
       "length_m": 120.0,
       "step_distance": 1.0,
-      "stop_at_junction": true,
+      "stop_at_junction": false,
       "notes": "Template route generated from CARLA spawn point 0 at runtime."
     },
     {
@@ -19,7 +19,7 @@
       "spawn_point_index": 1,
       "length_m": 120.0,
       "step_distance": 1.0,
-      "stop_at_junction": true,
+      "stop_at_junction": false,
       "notes": "Secondary training route candidate; manually verify lane quality."
     }
   ]

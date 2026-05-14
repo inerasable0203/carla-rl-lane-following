@@ -30,6 +30,8 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.stationary_steps = 0
         self.previous_steer = 0.0
         self.last_observation = None
+        self._spectator_initialized = False
+        self._camera_fallback_count = 0
         self.reward_weights = build_reward_weights(config)
 
         observation_config = config.get("observation", {})
@@ -79,6 +81,17 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.camera.clear()
 
         self._tick()
+        self.camera.clear()
+        self._tick()
+
+        if not self._spectator_initialized:
+            spectator = self.world.get_spectator()
+            transform = self.vehicle.get_transform()
+            transform.location.z += 10
+            transform.rotation.pitch = -45
+            spectator.set_transform(transform)
+            self._spectator_initialized = True
+
         observation = self._read_observation()
         metrics = self.route_manager.metrics(self.vehicle)
         info = self._build_info(
@@ -181,7 +194,11 @@ class CarlaLaneFollowingEnv(gym.Env):
         town = carla_config.get("town")
         if not town:
             raise ValueError("Config must define carla.town; this project uses Town11/Town12 splits.")
-        self.world = self.client.load_world(town)
+        current_map = self.client.get_world().get_map().name
+        if town not in current_map:
+            self.world = self.client.load_world(town)
+        else:
+            self.world = self.client.get_world()
         self.original_settings = self.world.get_settings()
 
         weather_name = carla_config.get("weather")
@@ -203,7 +220,6 @@ class CarlaLaneFollowingEnv(gym.Env):
         blueprints = blueprint_library.filter(vehicle_config.get("blueprint_filter", "vehicle.tesla.model3"))
         if not blueprints:
             raise RuntimeError("No vehicle blueprint matched the configured filter.")
-
         vehicle_blueprint = blueprints[0]
         role_name = vehicle_config.get("role_name")
         if role_name:
@@ -241,9 +257,16 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.world.wait_for_tick()
 
     def _read_observation(self) -> np.ndarray:
-        observation = self.camera.get_observation(timeout=2.0)
-        self.last_observation = observation
-        return observation
+        from queue import Empty
+        try:
+            observation = self.camera.get_observation(timeout=2.0)
+            self.last_observation = observation
+            self._camera_fallback_count = 0
+        except Empty:
+            if self.last_observation is None:
+                raise
+            self._camera_fallback_count += 1
+        return self.last_observation
 
     def _action_to_steer(self, action) -> float:
         if self.action_mode == "continuous":
