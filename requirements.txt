@@ -1,0 +1,15 @@
+# Target runtime:
+# - Python 3.8
+# - CARLA simulator 0.9.14
+#
+# CARLA 0.9.14 Python wheels are version-sensitive. Use a Python 3.8 venv
+# unless you have verified another interpreter against the same CARLA release.
+carla==0.9.14
+
+gymnasium==0.29.1
+stable-baselines3[extra]==2.3.2
+torch==2.2.2
+numpy==1.24.4
+opencv-python==4.10.0.84
+pyyaml==6.0.2
+tensorboard==2.14.0

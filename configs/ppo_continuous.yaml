@@ -1,0 +1,17 @@
+include: "configs/env_default.yaml"
+
+env:
+  action_mode: "continuous"
+
+training:
+  algorithm: "PPO"
+  policy: "CnnPolicy"
+  total_timesteps: 10000
+  learning_rate: 0.0003
+  n_steps: 512
+  batch_size: 64
+  gamma: 0.99
+  seed: 0
+  tensorboard_log: "results/logs/ppo_continuous"
+  checkpoint_path: "results/checkpoints/ppo_continuous"
+

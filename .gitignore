@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# CARLA / RL outputs
+results/logs/**
+results/videos/**
+results/checkpoints/**
+!results/logs/.gitkeep
+!results/videos/.gitkeep
+!results/checkpoints/.gitkeep
+
+# Local data and generated artifacts
+*.egg-info/
+*.zip
+*.mp4
+*.avi
+*.npy
+*.npz
+*.pkl
+*.pt
+*.pth
+*.ckpt
+wandb/
+

@@ -1,0 +1,45 @@
+carla:
+  host: "127.0.0.1"
+  port: 2000
+  timeout_seconds: 10.0
+  town: null
+  synchronous_mode: true
+  fixed_delta_seconds: 0.05
+
+vehicle:
+  blueprint_filter: "vehicle.tesla.model3"
+  spawn_point_index: 0
+  fixed_throttle: 0.35
+  brake: 0.0
+
+camera:
+  image_width: 160
+  image_height: 80
+  fov: 90
+  transform:
+    x: 1.6
+    y: 0.0
+    z: 1.7
+    pitch: 0.0
+    yaw: 0.0
+    roll: 0.0
+
+env:
+  action_mode: "continuous"
+  max_episode_steps: 500
+  max_cross_track_error: 2.5
+  max_stationary_steps: 80
+  min_speed_mps: 0.1
+
+discrete_actions:
+  0: -0.3
+  1: 0.0
+  2: 0.3
+
+reward:
+  cross_track_weight: 1.0
+  heading_weight: 0.5
+  alive_bonus: 0.05
+  collision_penalty: 25.0
+  offroad_penalty: 10.0
+
