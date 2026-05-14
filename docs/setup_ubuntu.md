@@ -17,6 +17,10 @@ Python package: carla==0.9.14
 Do not mix a 0.9.14 Python client with a different CARLA server version unless
 you are intentionally testing compatibility.
 
+This project uses `Town11` for training and `Town12` for unseen-town
+evaluation. If those maps are missing, install the CARLA 0.9.14 AdditionalMaps
+package.
+
 ## 2. Create the Python environment
 
 From this repository:
@@ -57,19 +61,19 @@ environment and test the client connection:
 
 ```bash
 source .venv/bin/activate
-python scripts/check_carla_connection.py --config configs/env_default.yaml
+python scripts/check_carla_connection.py --config configs/env_town11_train.yaml --check-maps
 ```
 
 ## 5. Run the first rollout
 
 ```bash
-python scripts/random_rollout.py --config configs/env_default.yaml --steps 100
+python scripts/random_rollout.py --config configs/env_town11_train.yaml --steps 100
 ```
 
 Optional video output:
 
 ```bash
-python scripts/random_rollout.py --config configs/env_default.yaml --steps 200 --save-video results/videos/random_rollout.mp4
+python scripts/random_rollout.py --config configs/env_town11_train.yaml --steps 200 --save-video results/videos/random_rollout.mp4
 ```
 
 If this works, the repository is ready for PPO training scripts.

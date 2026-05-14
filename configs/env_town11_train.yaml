@@ -1,0 +1,11 @@
+include: "configs/env_default.yaml"
+
+carla:
+  town: "Town11"
+  weather: "ClearNoon"
+
+route:
+  route_file: "routes/town11_train_routes.json"
+  route_id: null
+  selection_seed: 0
+

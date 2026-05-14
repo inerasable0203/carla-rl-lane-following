@@ -2,44 +2,68 @@ carla:
   host: "127.0.0.1"
   port: 2000
   timeout_seconds: 10.0
-  town: null
+  town: "Town11"
+  weather: "ClearNoon"
   synchronous_mode: true
-  fixed_delta_seconds: 0.05
+  fixed_delta_seconds: 0.1
 
 vehicle:
   blueprint_filter: "vehicle.tesla.model3"
-  spawn_point_index: 0
-  fixed_throttle: 0.35
+  role_name: "hero"
+  fixed_throttle: 0.30
+  max_steer: 0.5
   brake: 0.0
 
 camera:
-  image_width: 160
-  image_height: 80
+  image_width: 84
+  image_height: 84
   fov: 90
   transform:
-    x: 1.6
+    x: 1.5
     y: 0.0
-    z: 1.7
-    pitch: 0.0
+    z: 2.0
+    pitch: -5.0
     yaw: 0.0
     roll: 0.0
 
+observation:
+  type: "rgb"
+  frame_stack: 1
+  frame_interval: 1
+
+route:
+  route_file: "routes/town11_train_routes.json"
+  route_id: null
+  selection_seed: 0
+  step_distance: 1.0
+  search_back: 5
+  search_ahead: 30
+
 env:
   action_mode: "continuous"
-  max_episode_steps: 500
-  max_cross_track_error: 2.5
+  max_episode_steps: 1000
   max_stationary_steps: 80
   min_speed_mps: 0.1
 
-discrete_actions:
-  0: -0.3
-  1: 0.0
-  2: 0.3
+discrete_steers:
+  - -0.5
+  - -0.25
+  - 0.0
+  - 0.25
+  - 0.5
 
 reward:
-  cross_track_weight: 1.0
-  heading_weight: 0.5
-  alive_bonus: 0.05
-  collision_penalty: 25.0
-  offroad_penalty: 10.0
+  base_reward: 1.0
+  alpha_lateral: 1.0
+  beta_heading: 0.5
+  gamma_smooth: 0.1
+  heading_norm: 1.57079632679
+  fail_penalty: -10.0
+  success_bonus: 10.0
 
+termination:
+  lane_departure_ratio: 0.5
+  max_heading_error: 1.57079632679
+  max_steps: 1000
+  success_completion: 0.95
+  stuck_steps: 80

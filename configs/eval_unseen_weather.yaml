@@ -1,0 +1,13 @@
+include: "configs/env_town11_train.yaml"
+
+carla:
+  weather: "WetNoon"
+
+route:
+  route_file: "routes/town11_train_routes.json"
+  route_id: "town11_train_spawn_0"
+
+evaluation:
+  condition: "unseen_weather"
+  episodes: 5
+

@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from stable_baselines3 import PPO
 from stable_baselines3.common.env_checker import check_env
@@ -31,6 +37,9 @@ def main() -> None:
             n_steps=int(training.get("n_steps", 512)),
             batch_size=int(training.get("batch_size", 64)),
             gamma=float(training.get("gamma", 0.99)),
+            gae_lambda=float(training.get("gae_lambda", 0.95)),
+            clip_range=float(training.get("clip_range", 0.2)),
+            ent_coef=float(training.get("ent_coef", 0.0)),
             seed=int(training.get("seed", 0)),
             verbose=1,
             tensorboard_log=training.get("tensorboard_log", "results/logs/ppo_discrete"),

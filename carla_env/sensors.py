@@ -22,6 +22,9 @@ class CameraSensor:
         blueprint.set_attribute("image_size_x", str(camera_config.get("image_width", 160)))
         blueprint.set_attribute("image_size_y", str(camera_config.get("image_height", 80)))
         blueprint.set_attribute("fov", str(camera_config.get("fov", 90)))
+        fixed_delta = self.config.get("carla", {}).get("fixed_delta_seconds")
+        if fixed_delta is not None:
+            blueprint.set_attribute("sensor_tick", str(fixed_delta))
 
         transform_config = camera_config.get("transform", {})
         transform = carla.Transform(
@@ -55,6 +58,13 @@ class CameraSensor:
     def get_observation(self, timeout: float = 2.0) -> np.ndarray:
         return self._queue.get(timeout=timeout)
 
+    def clear(self) -> None:
+        while True:
+            try:
+                self._queue.get_nowait()
+            except Empty:
+                break
+
     def destroy(self) -> None:
         if self.actor is not None:
             self.actor.stop()
@@ -87,4 +97,3 @@ class CollisionSensor:
             self.actor.stop()
             self.actor.destroy()
             self.actor = None
-

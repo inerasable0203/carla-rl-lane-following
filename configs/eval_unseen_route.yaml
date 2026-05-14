@@ -1,0 +1,10 @@
+include: "configs/env_town11_train.yaml"
+
+route:
+  route_file: "routes/town11_unseen_routes.json"
+  route_id: "town11_unseen_spawn_10"
+
+evaluation:
+  condition: "unseen_route"
+  episodes: 5
+

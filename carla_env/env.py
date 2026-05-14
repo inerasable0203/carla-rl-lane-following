@@ -6,9 +6,10 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from carla_env.reward import build_reward_weights, compute_lane_following_reward
-from carla_env.route_manager import RouteManager
+from carla_env.reward import RewardBreakdown, build_reward_weights, compute_lane_following_reward
+from carla_env.route_manager import RouteManager, RouteMetrics
 from carla_env.sensors import CameraSensor, CollisionSensor
+from carla_env.termination import TerminationResult, check_termination
 
 
 class CarlaLaneFollowingEnv(gym.Env):
@@ -23,15 +24,23 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.vehicle = None
         self.camera = None
         self.collision_sensor = None
-        self.route_manager = None
+        self.route_manager: RouteManager | None = None
+        self.route_definition = None
         self.episode_step = 0
         self.stationary_steps = 0
+        self.previous_steer = 0.0
         self.last_observation = None
         self.reward_weights = build_reward_weights(config)
 
+        observation_config = config.get("observation", {})
+        frame_stack = int(observation_config.get("frame_stack", 1))
+        frame_interval = int(observation_config.get("frame_interval", 1))
+        if frame_stack != 1 or frame_interval != 1:
+            raise NotImplementedError("Frame stack and interval observations are planned but not implemented yet.")
+
         camera_config = config.get("camera", {})
-        image_height = int(camera_config.get("image_height", 80))
-        image_width = int(camera_config.get("image_width", 160))
+        image_height = int(camera_config.get("image_height", 84))
+        image_width = int(camera_config.get("image_width", 84))
         self.observation_space = spaces.Box(
             low=0,
             high=255,
@@ -39,12 +48,20 @@ class CarlaLaneFollowingEnv(gym.Env):
             dtype=np.uint8,
         )
 
+        vehicle_config = config.get("vehicle", {})
+        self.max_steer = float(vehicle_config.get("max_steer", 0.5))
+        self.discrete_steers = [float(value) for value in config.get("discrete_steers", [-0.5, -0.25, 0.0, 0.25, 0.5])]
+
         action_mode = config.get("env", {}).get("action_mode", "continuous")
         self.action_mode = action_mode
         if action_mode == "continuous":
-            self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(1,), dtype=np.float32)
+            self.action_space = spaces.Box(
+                low=np.array([-self.max_steer], dtype=np.float32),
+                high=np.array([self.max_steer], dtype=np.float32),
+                dtype=np.float32,
+            )
         elif action_mode == "discrete":
-            self.action_space = spaces.Discrete(len(config.get("discrete_actions", {0: 0, 1: 0, 2: 0})))
+            self.action_space = spaces.Discrete(len(self.discrete_steers))
         else:
             raise ValueError(f"Unsupported action_mode: {action_mode}")
 
@@ -55,12 +72,23 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._spawn_vehicle_and_sensors()
         self.episode_step = 0
         self.stationary_steps = 0
+        self.previous_steer = 0.0
         if self.collision_sensor:
             self.collision_sensor.reset()
+        if self.camera:
+            self.camera.clear()
 
         self._tick()
         observation = self._read_observation()
-        info = self._build_info(0.0, 0.0, collision=False, offroad=False)
+        metrics = self.route_manager.metrics(self.vehicle)
+        info = self._build_info(
+            metrics=metrics,
+            termination=None,
+            reward_breakdown=None,
+            steer=0.0,
+            speed=self._speed_mps(),
+            collision=False,
+        )
         return observation, info
 
     def step(self, action):
@@ -68,49 +96,49 @@ class CarlaLaneFollowingEnv(gym.Env):
             raise RuntimeError("Call reset() before step().")
 
         steer = self._action_to_steer(action)
-        vehicle_config = self.config.get("vehicle", {})
-
-        import carla
-
-        control = carla.VehicleControl(
-            throttle=float(vehicle_config.get("fixed_throttle", 0.35)),
-            steer=float(steer),
-            brake=float(vehicle_config.get("brake", 0.0)),
-        )
-        self.vehicle.apply_control(control)
+        self._apply_vehicle_control(steer)
         self._tick()
         self.episode_step += 1
 
         observation = self._read_observation()
-        cross_track_error, heading_error, offroad = self.route_manager.lane_errors(self.vehicle)
+        metrics = self.route_manager.metrics(self.vehicle)
         collision = bool(self.collision_sensor and self.collision_sensor.has_collision)
         speed = self._speed_mps()
+        self._update_stationary_steps(speed)
 
-        env_config = self.config.get("env", {})
-        if speed < float(env_config.get("min_speed_mps", 0.1)):
-            self.stationary_steps += 1
-        else:
-            self.stationary_steps = 0
-
-        max_cte = float(env_config.get("max_cross_track_error", 2.5))
-        offroad = offroad or cross_track_error > max_cte
-        terminated = collision or offroad
-        truncated = (
-            self.episode_step >= int(env_config.get("max_episode_steps", 500))
-            or self.stationary_steps >= int(env_config.get("max_stationary_steps", 80))
-        )
-
-        reward = compute_lane_following_reward(
-            cross_track_error=cross_track_error,
-            heading_error=heading_error,
+        termination = check_termination(
+            lateral_error=metrics.lateral_error,
+            heading_error=metrics.heading_error,
+            lane_width=metrics.lane_width,
+            route_completion=metrics.route_completion,
             collision=collision,
-            offroad=offroad,
+            episode_step=self.episode_step,
+            stationary_steps=self.stationary_steps,
+            config=self.config,
+        )
+        reward_breakdown = compute_lane_following_reward(
+            lateral_error=metrics.lateral_error,
+            heading_error=metrics.heading_error,
+            lane_width=metrics.lane_width,
+            steer=steer,
+            previous_steer=self.previous_steer,
+            collision=collision,
+            lane_departure=termination.lane_departure,
+            wrong_heading=termination.wrong_heading,
+            success=termination.success,
             weights=self.reward_weights,
         )
-        info = self._build_info(cross_track_error, heading_error, collision, offroad)
-        info["speed_mps"] = speed
-        info["stationary_steps"] = self.stationary_steps
-        return observation, reward, terminated, truncated, info
+        self.previous_steer = steer
+
+        info = self._build_info(
+            metrics=metrics,
+            termination=termination,
+            reward_breakdown=reward_breakdown,
+            steer=steer,
+            speed=speed,
+            collision=collision,
+        )
+        return observation, reward_breakdown.total, termination.terminated, termination.truncated, info
 
     def close(self) -> None:
         for actor in (self.camera, self.collision_sensor):
@@ -129,6 +157,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.world = None
         self.client = None
         self.route_manager = None
+        self.route_definition = None
 
     def _connect(self) -> None:
         if self.world is not None:
@@ -150,16 +179,23 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.client.set_timeout(float(carla_config.get("timeout_seconds", 10.0)))
 
         town = carla_config.get("town")
-        self.world = self.client.load_world(town) if town else self.client.get_world()
+        if not town:
+            raise ValueError("Config must define carla.town; this project uses Town11/Town12 splits.")
+        self.world = self.client.load_world(town)
         self.original_settings = self.world.get_settings()
+
+        weather_name = carla_config.get("weather")
+        if weather_name:
+            weather = getattr(carla.WeatherParameters, weather_name)
+            self.world.set_weather(weather)
 
         if bool(carla_config.get("synchronous_mode", True)):
             settings = self.world.get_settings()
             settings.synchronous_mode = True
-            settings.fixed_delta_seconds = float(carla_config.get("fixed_delta_seconds", 0.05))
+            settings.fixed_delta_seconds = float(carla_config.get("fixed_delta_seconds", 0.1))
             self.world.apply_settings(settings)
 
-        self.route_manager = RouteManager(self.world)
+        self.route_manager = RouteManager(self.world, self.config)
 
     def _spawn_vehicle_and_sensors(self) -> None:
         blueprint_library = self.world.get_blueprint_library()
@@ -168,23 +204,35 @@ class CarlaLaneFollowingEnv(gym.Env):
         if not blueprints:
             raise RuntimeError("No vehicle blueprint matched the configured filter.")
 
-        spawn_points = self.world.get_map().get_spawn_points()
-        if not spawn_points:
-            raise RuntimeError("Current CARLA map has no spawn points.")
+        vehicle_blueprint = blueprints[0]
+        role_name = vehicle_config.get("role_name")
+        if role_name:
+            vehicle_blueprint.set_attribute("role_name", str(role_name))
 
-        spawn_index = int(vehicle_config.get("spawn_point_index", 0)) % len(spawn_points)
-        for offset in range(len(spawn_points)):
-            transform = spawn_points[(spawn_index + offset) % len(spawn_points)]
-            self.vehicle = self.world.try_spawn_actor(blueprints[0], transform)
-            if self.vehicle is not None:
-                break
+        self.route_definition = self.route_manager.prepare_route()
+        spawn_transform = self.route_manager.start_transform()
+        self.vehicle = self.world.try_spawn_actor(vehicle_blueprint, spawn_transform)
         if self.vehicle is None:
-            raise RuntimeError("Could not spawn ego vehicle at any map spawn point.")
+            raise RuntimeError(
+                f"Could not spawn ego vehicle for route '{self.route_definition.route_id}'. "
+                "Verify the route spawn transform or clear existing actors."
+            )
 
         self.camera = CameraSensor(self.world, self.vehicle, self.config)
         self.camera.spawn()
         self.collision_sensor = CollisionSensor(self.world, self.vehicle)
         self.collision_sensor.spawn()
+
+    def _apply_vehicle_control(self, steer: float) -> None:
+        import carla
+
+        vehicle_config = self.config.get("vehicle", {})
+        control = carla.VehicleControl(
+            throttle=float(vehicle_config.get("fixed_throttle", 0.30)),
+            steer=float(steer),
+            brake=float(vehicle_config.get("brake", 0.0)),
+        )
+        self.vehicle.apply_control(control)
 
     def _tick(self) -> None:
         if bool(self.config.get("carla", {}).get("synchronous_mode", True)):
@@ -199,27 +247,76 @@ class CarlaLaneFollowingEnv(gym.Env):
 
     def _action_to_steer(self, action) -> float:
         if self.action_mode == "continuous":
-            return float(np.asarray(action, dtype=np.float32).reshape(-1)[0])
+            steer = float(np.asarray(action, dtype=np.float32).reshape(-1)[0])
+            return float(np.clip(steer, -self.max_steer, self.max_steer))
 
         action_index = int(action)
-        mapping = self.config.get("discrete_actions", {0: -0.3, 1: 0.0, 2: 0.3})
-        return float(mapping.get(action_index, mapping.get(str(action_index), 0.0)))
+        if action_index < 0 or action_index >= len(self.discrete_steers):
+            raise ValueError(f"Discrete action {action_index} is out of range.")
+        return self.discrete_steers[action_index]
 
     def _speed_mps(self) -> float:
         velocity = self.vehicle.get_velocity()
         return float(np.sqrt(velocity.x**2 + velocity.y**2 + velocity.z**2))
 
+    def _update_stationary_steps(self, speed: float) -> None:
+        env_config = self.config.get("env", {})
+        if speed < float(env_config.get("min_speed_mps", 0.1)):
+            self.stationary_steps += 1
+        else:
+            self.stationary_steps = 0
+
     def _build_info(
         self,
-        cross_track_error: float,
-        heading_error: float,
+        metrics: RouteMetrics,
+        termination: TerminationResult | None,
+        reward_breakdown: RewardBreakdown | None,
+        steer: float,
+        speed: float,
         collision: bool,
-        offroad: bool,
     ) -> dict[str, Any]:
+        termination = termination or TerminationResult(
+            terminated=False,
+            truncated=False,
+            success=False,
+            lane_departure=False,
+            wrong_heading=False,
+            timeout=False,
+            stuck=False,
+            reason=None,
+        )
+        reward_breakdown = reward_breakdown or RewardBreakdown(
+            total=0.0,
+            reward_lane=0.0,
+            reward_heading=0.0,
+            reward_smooth=0.0,
+            reward_terminal=0.0,
+        )
         return {
-            "cross_track_error": float(cross_track_error),
-            "heading_error": float(heading_error),
+            "route_id": self.route_definition.route_id if self.route_definition else None,
+            "town": self.config.get("carla", {}).get("town"),
+            "weather": self.config.get("carla", {}).get("weather"),
+            "lateral_error": float(metrics.lateral_error),
+            "heading_error": float(metrics.heading_error),
+            "steer": float(steer),
+            "speed": float(speed),
+            "speed_mps": float(speed),
+            "route_completion": float(metrics.route_completion),
+            "closest_wp_index": int(metrics.closest_wp_index),
+            "lane_width": float(metrics.lane_width),
             "collision": bool(collision),
-            "offroad": bool(offroad),
+            "lane_departure": bool(termination.lane_departure),
+            "wrong_heading": bool(termination.wrong_heading),
+            "success": bool(termination.success),
+            "timeout": bool(termination.timeout),
+            "stuck": bool(termination.stuck),
+            "termination_reason": termination.reason,
+            "reward_lane": float(reward_breakdown.reward_lane),
+            "reward_heading": float(reward_breakdown.reward_heading),
+            "reward_smooth": float(reward_breakdown.reward_smooth),
+            "reward_terminal": float(reward_breakdown.reward_terminal),
             "episode_step": int(self.episode_step),
+            # Backward-compatible aliases for earlier scripts/docs.
+            "cross_track_error": float(metrics.lateral_error),
+            "offroad": bool(termination.lane_departure),
         }

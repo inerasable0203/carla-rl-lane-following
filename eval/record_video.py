@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import cv2
 from stable_baselines3 import PPO
@@ -13,12 +18,15 @@ from carla_env.config import load_config
 def main() -> None:
     parser = argparse.ArgumentParser(description="Record one deterministic model rollout.")
     parser.add_argument("--model", required=True)
-    parser.add_argument("--config", default="configs/env_default.yaml")
+    parser.add_argument("--config", default="configs/eval_seen.yaml")
     parser.add_argument("--output", default="results/videos/eval_rollout.mp4")
     parser.add_argument("--steps", type=int, default=500)
+    parser.add_argument("--action-mode", choices=["continuous", "discrete"], default=None)
     args = parser.parse_args()
 
     config = load_config(args.config)
+    if args.action_mode:
+        config.setdefault("env", {})["action_mode"] = args.action_mode
     env = CarlaLaneFollowingEnv(config)
     model = PPO.load(args.model, env=env)
     writer = None
@@ -44,4 +52,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

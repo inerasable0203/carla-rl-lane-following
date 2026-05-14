@@ -5,28 +5,37 @@ algorithms. The first target is a small, reproducible Gymnasium-style
 environment that can run random rollouts and train PPO with continuous and
 discrete steering actions.
 
+The detailed implementation spec is tracked in
+`carla_lane_following_rl_implementation_spec.md`.
+
 ## Target runtime
 
 - Ubuntu with Python 3.8
 - CARLA simulator 0.9.14
 - CARLA Python API package `carla==0.9.14`
 - Stable-Baselines3 PPO for continuous and discrete steering experiments
+- Training town: `Town11`
+- Unseen-town evaluation: `Town12` (CARLA AdditionalMaps may be required)
 
 ## Goals
 
 - Connect to a running CARLA server.
 - Spawn an ego vehicle with a front RGB camera and collision sensor.
 - Expose `reset()` and `step()` through a Gymnasium environment.
+- Use only RGB images as policy input; route/vehicle state is used only for
+  reward, termination, metrics, and logging.
+- Follow a target route waypoint list instead of nearest-lane reward.
 - Run random steering rollouts and save logs or videos.
 - Train PPO continuous and PPO discrete with Stable-Baselines3.
-- Compare reward, lane center error, heading error, collision, off-road, and
-  episode length.
+- Compare reward, route completion, lateral error, heading error, collision,
+  lane departure, and episode length.
 
 ## Project structure
 
 ```text
 configs/              YAML configs for env and training
 carla_env/            Gymnasium CARLA lane-following environment
+routes/               Town11/Town12 route templates
 train/                PPO training entrypoints
 eval/                 Evaluation and video recording scripts
 scripts/              Connection test and random rollout utilities
@@ -40,8 +49,8 @@ Clone the repository, create a Python 3.8 environment, then install the pinned
 dependencies:
 
 ```bash
-git clone <your-repo-url>
-cd carla_rl_ws
+git clone https://github.com/jihun-1891/carla-rl-lane-following.git
+cd carla-rl-lane-following
 
 python3.8 -m venv .venv
 source .venv/bin/activate
@@ -74,24 +83,44 @@ CarlaUE4.exe -carla-rpc-port=2000
 The default config expects CARLA 0.9.14 at `127.0.0.1:2000`. Keep the simulator
 version and Python package version matched.
 
-## Quick checks
+## Quick checks without CARLA
+
+These checks verify the repository structure, Python syntax, config loading, and
+route JSON templates. They do not require the CARLA simulator to be running.
+
+```bash
+python -m compileall carla_env train eval scripts
+python scripts/validate_routes.py
+python -c "from carla_env.config import load_config; print(load_config('configs/env_town11_train.yaml')['carla']['town'])"
+```
+
+Expected route validation output should list the Town11 training route, Town11
+unseen route, and Town12 evaluation route templates.
+
+## Quick checks with CARLA
 
 Check client-server connectivity:
 
 ```bash
-python scripts/check_carla_connection.py --config configs/env_default.yaml
+python scripts/check_carla_connection.py --config configs/env_town11_train.yaml --check-maps
+```
+
+Validate that route templates can generate CARLA waypoints:
+
+```bash
+python scripts/validate_routes.py --with-carla
 ```
 
 Run a short random rollout:
 
 ```bash
-python scripts/random_rollout.py --config configs/env_default.yaml --steps 100
+python scripts/random_rollout.py --config configs/env_town11_train.yaml --steps 100
 ```
 
 Save a rollout video:
 
 ```bash
-python scripts/random_rollout.py --config configs/env_default.yaml --steps 200 --save-video results/videos/random_rollout.mp4
+python scripts/random_rollout.py --config configs/env_town11_train.yaml --steps 200 --save-video results/videos/random_rollout.mp4
 ```
 
 ## Training
@@ -114,9 +143,15 @@ under `results/checkpoints/`.
 ## Evaluation
 
 ```bash
-python eval/evaluate.py --model results/checkpoints/ppo_continuous.zip --config configs/env_default.yaml
-python eval/record_video.py --model results/checkpoints/ppo_continuous.zip --config configs/env_default.yaml
+python eval/evaluate.py --model results/checkpoints/ppo_continuous.zip --config configs/eval_seen.yaml
+python eval/evaluate.py --model results/checkpoints/ppo_continuous.zip --config configs/eval_unseen_weather.yaml
+python eval/evaluate.py --model results/checkpoints/ppo_continuous.zip --config configs/eval_unseen_route.yaml
+python eval/evaluate.py --model results/checkpoints/ppo_continuous.zip --config configs/eval_unseen_town.yaml
+python eval/record_video.py --model results/checkpoints/ppo_continuous.zip --config configs/eval_seen.yaml
 ```
+
+For a discrete-action model, pass `--action-mode discrete` to evaluation or
+video scripts.
 
 ## References
 
