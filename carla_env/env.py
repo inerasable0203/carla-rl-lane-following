@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import deque
+from pathlib import Path
 from typing import Any
 
 import gymnasium as gym
@@ -21,6 +23,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.client = None
         self.world = None
         self.original_settings = None
+        self.hero_anchor = None
         self.vehicle = None
         self.camera = None
         self.collision_sensor = None
@@ -32,13 +35,16 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.last_observation = None
         self._spectator_initialized = False
         self._camera_fallback_count = 0
+        self._current_weather_name: str | None = None
         self.reward_weights = build_reward_weights(config)
+        self._spawn_config: dict | None = self._load_spawn_config()
+        self._current_hero_anchor_index: int | None = None
 
         observation_config = config.get("observation", {})
-        frame_stack = int(observation_config.get("frame_stack", 1))
-        frame_interval = int(observation_config.get("frame_interval", 1))
-        if frame_stack != 1 or frame_interval != 1:
-            raise NotImplementedError("Frame stack and interval observations are planned but not implemented yet.")
+        self._frame_stack = int(observation_config.get("frame_stack", 1))
+        self._frame_interval = int(observation_config.get("frame_interval", 1))
+        self._history_len = self._frame_stack * max(self._frame_interval, 1)
+        self._raw_history: deque[np.ndarray] = deque(maxlen=self._history_len)
 
         camera_config = config.get("camera", {})
         image_height = int(camera_config.get("image_height", 84))
@@ -46,7 +52,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.observation_space = spaces.Box(
             low=0,
             high=255,
-            shape=(image_height, image_width, 3),
+            shape=(image_height, image_width, 3 * self._frame_stack),
             dtype=np.uint8,
         )
 
@@ -71,6 +77,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         super().reset(seed=seed)
         self.close()
         self._connect()
+        self._apply_weather()
         self._spawn_vehicle_and_sensors()
         self.episode_step = 0
         self.stationary_steps = 0
@@ -84,15 +91,20 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.camera.clear()
         self._tick()
 
-        if not self._spectator_initialized:
-            spectator = self.world.get_spectator()
-            transform = self.vehicle.get_transform()
-            transform.location.z += 10
-            transform.rotation.pitch = -45
-            spectator.set_transform(transform)
-            self._spectator_initialized = True
+        self._update_spectator()
 
-        observation = self._read_observation()
+        # Pre-fill frame history with first frame
+        from queue import Empty
+        try:
+            first_frame = self.camera.get_observation(timeout=2.0)
+        except Empty:
+            raise RuntimeError("Camera did not produce an image after reset warmup.")
+        self.last_observation = first_frame
+        self._raw_history.clear()
+        for _ in range(self._history_len):
+            self._raw_history.append(first_frame.copy())
+        observation = self._build_stacked_observation()
+
         metrics = self.route_manager.metrics(self.vehicle)
         info = self._build_info(
             metrics=metrics,
@@ -112,6 +124,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._apply_vehicle_control(steer)
         self._tick()
         self.episode_step += 1
+        self._update_spectator()
 
         observation = self._read_observation()
         metrics = self.route_manager.metrics(self.vehicle)
@@ -169,8 +182,9 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.original_settings = None
         self.world = None
         self.client = None
-        self.route_manager = None
+        # route_manager는 유지 — RNG 상태 보존으로 매 reset마다 다른 route 선택 가능
         self.route_definition = None
+        # hero_anchor는 삭제하지 않음 — 타일 스트리밍 유지
 
     def _connect(self) -> None:
         if self.world is not None:
@@ -201,18 +215,122 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.world = self.client.get_world()
         self.original_settings = self.world.get_settings()
 
-        weather_name = carla_config.get("weather")
-        if weather_name:
-            weather = getattr(carla.WeatherParameters, weather_name)
-            self.world.set_weather(weather)
-
         if bool(carla_config.get("synchronous_mode", True)):
             settings = self.world.get_settings()
             settings.synchronous_mode = True
             settings.fixed_delta_seconds = float(carla_config.get("fixed_delta_seconds", 0.1))
             self.world.apply_settings(settings)
 
-        self.route_manager = RouteManager(self.world, self.config)
+        settings = self.world.get_settings()
+        settings.tile_stream_distance = 4000
+        self.world.apply_settings(settings)
+
+        self._spawn_hero_anchor()
+        if self.route_manager is None:
+            self.route_manager = RouteManager(self.world, self.config)
+        else:
+            self.route_manager.update_world(self.world)
+
+    def _apply_weather(self) -> None:
+        """에피소드 시작 시 날씨를 설정한다. weather.train_pool 있으면 랜덤 샘플링."""
+        import carla
+        import random as _random
+
+        pool = self.config.get("weather", {}).get("train_pool", [])
+        if pool:
+            name = _random.choice(pool)
+        else:
+            name = self.config.get("carla", {}).get("weather", "ClearNoon")
+
+        if name:
+            self.world.set_weather(getattr(carla.WeatherParameters, name))
+            self._current_weather_name = name
+
+    def _use_random_spawn(self) -> bool:
+        """spawn_config 기반 랜덤 spawn 사용 여부 결정.
+
+        조건:
+          - spawn_config 로드됨
+          - route_id 미지정 (eval config 제외)
+          - spawn_config.town이 현재 carla.town과 일치
+        """
+        if not self._spawn_config:
+            return False
+        if self.config.get("route", {}).get("route_id"):
+            return False
+        spawn_town = self._spawn_config.get("town", "")
+        carla_town = self.config.get("carla", {}).get("town", "")
+        return bool(spawn_town) and (spawn_town in carla_town or carla_town in spawn_town)
+
+    def _load_spawn_config(self) -> dict | None:
+        import json
+        cfg_file = self.config.get("route", {}).get("spawn_config_file")
+        if not cfg_file:
+            return None
+        path = Path(__file__).resolve().parents[1] / cfg_file
+        if not path.exists():
+            return None
+        with path.open(encoding="utf-8") as f:
+            return json.load(f)
+
+    def _lift_hero_anchor(self) -> None:
+        """hero anchor를 도로 100m 위로 올려 훈련 차량 경로를 막지 않도록 한다.
+
+        CARLA Large Map의 타일 스트리밍은 XY 거리 기준이므로
+        Z를 높여도 스트리밍 트리거 효과는 유지된다.
+        """
+        import carla
+        if self.hero_anchor is None:
+            return
+        self.hero_anchor.set_simulate_physics(False)
+        loc = self.hero_anchor.get_location()
+        self.hero_anchor.set_location(carla.Location(x=loc.x, y=loc.y, z=loc.z + 100.0))
+        self.hero_anchor.set_target_velocity(carla.Vector3D(0.0, 0.0, 0.0))
+
+    def _spawn_hero_anchor(self) -> None:
+        existing = [a for a in self.world.get_actors() if a.attributes.get("role_name") == "hero"]
+        if existing:
+            self.hero_anchor = existing[0]
+            if self._current_hero_anchor_index is None and self._use_random_spawn():
+                self._current_hero_anchor_index = self._spawn_config["hero_anchors"][0]["index"]
+            self._lift_hero_anchor()
+            return
+
+        bp = self.world.get_blueprint_library().find("vehicle.tesla.model3")
+        bp.set_attribute("role_name", "hero")
+        spawn_points = self.world.get_map().get_spawn_points()
+
+        if self._use_random_spawn():
+            anchor_index = self._spawn_config["hero_anchors"][0]["index"]
+        else:
+            anchor_index = int(self.config.get("route", {}).get("anchor_spawn_index", 1480))
+
+        self.hero_anchor = self.world.try_spawn_actor(bp, spawn_points[anchor_index])
+        self._current_hero_anchor_index = anchor_index
+        self._lift_hero_anchor()
+
+    def _sample_training_spawn(self) -> int:
+        """spawn_config에서 랜덤 spawn을 선택하고, 필요 시 hero를 해당 anchor로 이동한다."""
+        import carla
+        import random as _random
+        spawns = self._spawn_config["training_spawns"]
+        selected = _random.choice(spawns)
+        needed_anchor = selected["hero_anchor"]
+
+        if needed_anchor != self._current_hero_anchor_index:
+            anchors_by_idx = {a["index"]: a for a in self._spawn_config["hero_anchors"]}
+            anchor_data = anchors_by_idx[needed_anchor]
+            sp = self.world.get_map().get_spawn_points()[anchor_data["index"]]
+            # XY만 anchor로 이동, Z는 100m 위 유지 (도로 차단 방지)
+            self.hero_anchor.set_location(
+                carla.Location(x=sp.location.x, y=sp.location.y, z=sp.location.z + 100.0)
+            )
+            self._current_hero_anchor_index = needed_anchor
+            # 타일 로딩 대기 (Large Map)
+            for _ in range(30):
+                self._tick()
+
+        return int(selected["index"])
 
     def _spawn_vehicle_and_sensors(self) -> None:
         blueprint_library = self.world.get_blueprint_library()
@@ -221,13 +339,35 @@ class CarlaLaneFollowingEnv(gym.Env):
         if not blueprints:
             raise RuntimeError("No vehicle blueprint matched the configured filter.")
         vehicle_blueprint = blueprints[0]
-        role_name = vehicle_config.get("role_name")
-        if role_name:
-            vehicle_blueprint.set_attribute("role_name", str(role_name))
+        vehicle_blueprint.set_attribute("role_name", "hero1")
 
-        self.route_definition = self.route_manager.prepare_route()
+        if self._use_random_spawn():
+            # random spawn mode: route_id 미지정 시에만 사용 (eval config 제외)
+            spawn_index = self._sample_training_spawn()
+            episode_length_m = float(self._spawn_config["episode_length_m"])
+            step_distance = float(self._spawn_config.get("step_distance", 1.0))
+            self.route_definition = self.route_manager.prepare_dynamic_route(
+                spawn_index, episode_length_m, step_distance
+            )
+            if "max_steps" in self._spawn_config:
+                self.config.setdefault("termination", {})["max_steps"] = self._spawn_config["max_steps"]
+        else:
+            self.route_definition = self.route_manager.prepare_route()
         spawn_transform = self.route_manager.start_transform()
         self.vehicle = self.world.try_spawn_actor(vehicle_blueprint, spawn_transform)
+
+        if self.vehicle is None:
+            import carla as _carla
+            # hero anchor가 같은 위치를 점유한 경우, 경로 위 앞쪽(5m~)부터 소환 시도
+            for wp in self.route_manager.waypoints[5:30]:
+                alt = _carla.Transform(
+                    _carla.Location(x=wp.x, y=wp.y, z=wp.z + 0.5),
+                    _carla.Rotation(yaw=wp.yaw),
+                )
+                self.vehicle = self.world.try_spawn_actor(vehicle_blueprint, alt)
+                if self.vehicle:
+                    break
+
         if self.vehicle is None:
             raise RuntimeError(
                 f"Could not spawn ego vehicle for route '{self.route_definition.route_id}'. "
@@ -238,6 +378,16 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.camera.spawn()
         self.collision_sensor = CollisionSensor(self.world, self.vehicle)
         self.collision_sensor.spawn()
+
+    def _build_stacked_observation(self) -> np.ndarray:
+        """frame_stack개의 프레임을 frame_interval 간격으로 선택해 axis=2로 연결한다."""
+        history = list(self._raw_history)  # oldest → newest
+        n = len(history)
+        frames = []
+        for i in range(self._frame_stack - 1, -1, -1):
+            idx = max(0, n - 1 - i * self._frame_interval)
+            frames.append(history[idx])
+        return np.concatenate(frames, axis=2)  # (H, W, 3*frame_stack)
 
     def _apply_vehicle_control(self, steer: float) -> None:
         import carla
@@ -259,14 +409,16 @@ class CarlaLaneFollowingEnv(gym.Env):
     def _read_observation(self) -> np.ndarray:
         from queue import Empty
         try:
-            observation = self.camera.get_observation(timeout=2.0)
-            self.last_observation = observation
+            frame = self.camera.get_observation(timeout=2.0)
+            self.last_observation = frame
             self._camera_fallback_count = 0
         except Empty:
             if self.last_observation is None:
                 raise
+            frame = self.last_observation
             self._camera_fallback_count += 1
-        return self.last_observation
+        self._raw_history.append(frame)
+        return self._build_stacked_observation()
 
     def _action_to_steer(self, action) -> float:
         if self.action_mode == "continuous":
@@ -277,6 +429,24 @@ class CarlaLaneFollowingEnv(gym.Env):
         if action_index < 0 or action_index >= len(self.discrete_steers):
             raise ValueError(f"Discrete action {action_index} is out of range.")
         return self.discrete_steers[action_index]
+
+    def _update_spectator(self) -> None:
+        import carla
+        import math
+        spectator = self.world.get_spectator()
+        t = self.vehicle.get_transform()
+        yaw_rad = math.radians(t.rotation.yaw)
+        back = 20.0
+        height = 15.0
+        loc = carla.Location(
+            x=t.location.x - back * math.cos(yaw_rad),
+            y=t.location.y - back * math.sin(yaw_rad),
+            z=t.location.z + height,
+        )
+        spectator.set_transform(carla.Transform(
+            loc,
+            carla.Rotation(pitch=-25, yaw=t.rotation.yaw),
+        ))
 
     def _speed_mps(self) -> float:
         velocity = self.vehicle.get_velocity()
@@ -318,7 +488,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         return {
             "route_id": self.route_definition.route_id if self.route_definition else None,
             "town": self.config.get("carla", {}).get("town"),
-            "weather": self.config.get("carla", {}).get("weather"),
+            "weather": self._current_weather_name,
             "lateral_error": float(metrics.lateral_error),
             "heading_error": float(metrics.heading_error),
             "steer": float(steer),

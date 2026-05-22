@@ -107,6 +107,13 @@ class RouteManager:
         self.route: RouteDefinition | None = None
         self.waypoints: list[TargetWaypoint] = []
         self.closest_index = 0
+        seed = self.route_config.get("selection_seed")
+        self._rng = random.Random(seed)
+
+    def update_world(self, world: Any) -> None:
+        """reset 시 새 CARLA world 객체로 갱신한다. RNG 상태는 유지된다."""
+        self.world = world
+        self.map = world.get_map()
 
     def select_route(self) -> RouteDefinition:
         route_id = self.route_config.get("route_id")
@@ -117,9 +124,7 @@ class RouteManager:
                     return route
             raise ValueError(f"Route id '{route_id}' was not found.")
 
-        seed = self.route_config.get("selection_seed")
-        rng = random.Random(seed)
-        self.route = rng.choice(self.routes)
+        self.route = self._rng.choice(self.routes)
         return self.route
 
     def prepare_route(self) -> RouteDefinition:
@@ -218,6 +223,56 @@ class RouteManager:
             raise RuntimeError(
                 f"Route '{route.route_id}' expects {route.town}, but current map is {map_name}."
             )
+
+    def prepare_dynamic_route(
+        self,
+        spawn_index: int,
+        episode_length_m: float,
+        step_distance: float = 1.0,
+    ) -> RouteDefinition:
+        """spawn_index에서 출발해 episode_length_m 만큼 waypoint를 동적 생성한다."""
+        import carla
+
+        spawn_points = self.map.get_spawn_points()
+        sp = spawn_points[spawn_index]
+        current = self.map.get_waypoint(
+            sp.location,
+            project_to_road=True,
+            lane_type=carla.LaneType.Driving,
+        )
+        if current is None:
+            raise RuntimeError(f"spawn {spawn_index}에서 도로 waypoint를 얻지 못했습니다.")
+
+        generated: list[TargetWaypoint] = []
+        traveled = 0.0
+        while traveled <= episode_length_m:
+            if generated and current.is_junction:
+                break
+            generated.append(self._target_from_carla_waypoint(current))
+            nexts = current.next(step_distance)
+            if not nexts:
+                break
+            current = nexts[0]
+            traveled += step_distance
+
+        if len(generated) < 2:
+            raise RuntimeError(f"spawn {spawn_index}에서 충분한 waypoint를 생성할 수 없습니다.")
+
+        route = RouteDefinition(
+            route_id=f"dynamic_{spawn_index}",
+            town=None,
+            weather=None,
+            spawn_point_index=spawn_index,
+            spawn_transform=None,
+            length_m=float(traveled),
+            step_distance=step_distance,
+            stop_at_junction=True,
+            waypoints=tuple(generated),
+        )
+        self.route = route
+        self.waypoints = generated
+        self.closest_index = 0
+        return route
 
     def _generate_waypoints(self, route: RouteDefinition) -> list[TargetWaypoint]:
         if route.spawn_point_index is None and not route.spawn_transform:

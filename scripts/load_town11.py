@@ -1,37 +1,79 @@
-import random
 import time
 import carla
+
+import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--spawn", type=int, default=1480)
+args = parser.parse_args()
+SPAWN_INDEX = args.spawn
 
 client = carla.Client("127.0.0.1", 2000)
 client.set_timeout(60.0)
 
 print("Loading Town11...")
+
 world = client.load_world("Town11")
+settings = world.get_settings()
+settings.tile_stream_distance = 4000
+world.apply_settings(settings)
 print(f"Map loaded: {world.get_map().name}")
 
 spawn_points = world.get_map().get_spawn_points()
-bp = random.choice(world.get_blueprint_library().filter("vehicle"))
+target = spawn_points[SPAWN_INDEX]
+
+# 타겟과 가장 가까운 스폰 포인트 탐색 (타일 로딩용)
+tx, ty = target.location.x, target.location.y
+nearest_idx, nearest_dist = 0, float('inf')
+for i, sp in enumerate(spawn_points):
+    if i == SPAWN_INDEX:
+        continue
+    d = ((sp.location.x - tx)**2 + (sp.location.y - ty)**2) ** 0.5
+    if d < nearest_dist:
+        nearest_dist = d
+        nearest_idx = i
+
+print(f"가장 가까운 스폰 포인트: {nearest_idx} (거리 {nearest_dist:.1f}m)")
+
+bp = world.get_blueprint_library().find("vehicle.tesla.model3")
 bp.set_attribute("role_name", "hero")
-spawn_point = random.choice(spawn_points)
-vehicle = world.try_spawn_actor(bp, spawn_point)
 
-if vehicle:
-    print(f"Vehicle spawned: {vehicle.id}")
-
-    spectator = world.get_spectator()
-    transform = vehicle.get_transform()
-    transform.location.z += 10
-    transform.rotation.pitch = -45
-    spectator.set_transform(transform)
-
-    print("Ctrl+C 로 종료")
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        pass
-
-    vehicle.destroy()
-    print("Vehicle destroyed.")
-else:
+vehicle = world.try_spawn_actor(bp, spawn_points[nearest_idx])
+if not vehicle:
+    print(f"Failed at {nearest_idx}, trying {SPAWN_INDEX} directly...")
+    vehicle = world.try_spawn_actor(bp, target)
+if not vehicle:
     print("Failed to spawn vehicle.")
+    exit(1)
+
+print(f"Spawned at index {nearest_idx} (id={vehicle.id})")
+
+# 도로 방향에 맞게 회전 보정 후 바로 이동
+carla_map = world.get_map()
+wp = carla_map.get_waypoint(target.location, project_to_road=True)
+rotation = wp.transform.rotation if wp else target.rotation
+if wp:
+    print(f"도로 방향으로 회전 보정 완료 (yaw={rotation.yaw:.1f}°)")
+
+vehicle.set_transform(carla.Transform(
+    carla.Location(x=target.location.x, y=target.location.y, z=target.location.z + 0.5),
+    rotation
+))
+vehicle.apply_control(carla.VehicleControl(throttle=0.0, brake=1.0, hand_brake=True))
+
+spectator = world.get_spectator()
+spectator.set_transform(carla.Transform(
+    carla.Location(x=target.location.x, y=target.location.y, z=target.location.z + 20),
+    carla.Rotation(pitch=-45)
+))
+
+print(f"\n{SPAWN_INDEX}번 도착! x={target.location.x:.1f}, y={target.location.y:.1f}")
+print("Ctrl+C 로 종료")
+
+try:
+    while True:
+        time.sleep(1)
+except KeyboardInterrupt:
+    pass
+
+vehicle.destroy()
+print("Vehicle destroyed.")

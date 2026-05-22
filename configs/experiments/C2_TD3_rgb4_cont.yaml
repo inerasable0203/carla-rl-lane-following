@@ -1,0 +1,31 @@
+include: "env_town11_train.yaml"
+
+experiment_id: "C2_TD3_rgb4_cont"
+
+observation:
+  frame_stack: 4
+  frame_interval: 1
+
+camera:
+  fov: 90
+
+env:
+  action_mode: "continuous"
+
+weather:
+  train_pool:
+    - "ClearNoon"
+    - "CloudyNoon"
+
+training:
+  algorithm: "TD3"
+  policy: "CnnPolicy"
+  total_timesteps: 300000
+  learning_rate: 0.0001
+  buffer_size: 10000
+  batch_size: 64
+  gamma: 0.99
+  tau: 0.005
+  learning_starts: 1000
+  noise_sigma: 0.1
+  seed: 0

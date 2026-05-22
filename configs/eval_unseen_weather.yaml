@@ -5,7 +5,7 @@ carla:
 
 route:
   route_file: "routes/town11_train_routes.json"
-  route_id: "town11_train_spawn_0"
+  route_id: "town11_train_1480"
 
 evaluation:
   condition: "unseen_weather"
