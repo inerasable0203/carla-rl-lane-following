@@ -21,16 +21,17 @@ env/
 Thumbs.db
 
 # CARLA / RL outputs
+results/checkpoints/**
+results/figures/**
 results/logs/**
 results/videos/**
-results/checkpoints/**
+!results/checkpoints/.gitkeep
+!results/figures/.gitkeep
 !results/logs/.gitkeep
 !results/videos/.gitkeep
-!results/checkpoints/.gitkeep
 
 # Local data and generated artifacts
 *.egg-info/
-*.zip
 *.mp4
 *.avi
 *.npy
