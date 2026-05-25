@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import time
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 from stable_baselines3.common.callbacks import BaseCallback
@@ -10,11 +12,19 @@ from stable_baselines3.common.callbacks import BaseCallback
 class CarlaProgressCallback(BaseCallback):
     """에피소드 종료마다 학습 경과를 출력하는 콜백."""
 
-    def __init__(self, print_every_n_episodes: int = 1, show_camera: bool = False, verbose: int = 0):
+    def __init__(
+        self,
+        print_every_n_episodes: int = 1,
+        show_camera: bool = False,
+        verbose: int = 0,
+        episode_offset: int = 0,
+        state_file: str | Path | None = None,
+    ):
         super().__init__(verbose)
         self.print_every = print_every_n_episodes
         self.show_camera = show_camera
-        self.episode_count = 0
+        self.episode_count = episode_offset
+        self._state_file = Path(state_file) if state_file else None
         self.episode_rewards: deque[float] = deque(maxlen=10)
         self.episode_lengths: deque[int] = deque(maxlen=10)
         self.episode_completions: deque[float] = deque(maxlen=10)
@@ -74,5 +84,10 @@ class CarlaProgressCallback(BaseCallback):
 
             self._ep_reward = 0.0
             self._ep_len = 0
+
+            if self._state_file is not None:
+                self._state_file.write_text(
+                    json.dumps({"episode_count": self.episode_count, "timesteps": self.num_timesteps})
+                )
 
         return True

@@ -7,9 +7,9 @@
       "town": "Town12",
       "weather": "ClearNoon",
       "spawn_point_index": 0,
-      "length_m": 120.0,
+      "length_m": 1320.0,
       "step_distance": 1.0,
-      "stop_at_junction": true,
+      "stop_at_junction": false,
       "notes": "Template route generated from CARLA Town12 spawn point 0; manually verify lane clarity."
     }
   ]

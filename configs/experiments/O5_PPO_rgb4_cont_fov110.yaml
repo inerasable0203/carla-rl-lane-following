@@ -12,6 +12,7 @@ camera:
 env:
   action_mode: "continuous"
 
+
 weather:
   train_pool:
     - "ClearNoon"
@@ -21,11 +22,11 @@ training:
   algorithm: "PPO"
   policy: "CnnPolicy"
   total_timesteps: 300000
-  learning_rate: 0.0003
-  n_steps: 256
+  learning_rate: 0.0001
+  n_steps: 512
   batch_size: 64
   gamma: 0.99
   gae_lambda: 0.95
   clip_range: 0.2
-  ent_coef: 0.05
+  ent_coef: 0.01
   seed: 0

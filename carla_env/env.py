@@ -39,6 +39,12 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.reward_weights = build_reward_weights(config)
         self._spawn_config: dict | None = self._load_spawn_config()
         self._current_hero_anchor_index: int | None = None
+        self._anchor_cycle_index: int = 0   # hero_anchors 순환 위치
+        self._total_episodes: int = 0        # 누적 에피소드 수
+        self._anchor_switch_every: int = int(
+            config.get("env", {}).get("anchor_switch_every", 10)
+        )
+        self._last_map_number: int | None = None
 
         observation_config = config.get("observation", {})
         self._frame_stack = int(observation_config.get("frame_stack", 1))
@@ -75,8 +81,10 @@ class CarlaLaneFollowingEnv(gym.Env):
 
     def reset(self, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)
-        self.close()
-        self._connect()
+        self._total_episodes += 1
+        self._cleanup_actors()
+        self._ensure_connected()
+        self._maybe_rotate_hero_anchor()
         self._apply_weather()
         self._spawn_vehicle_and_sensors()
         self.episode_step = 0
@@ -87,9 +95,10 @@ class CarlaLaneFollowingEnv(gym.Env):
         if self.camera:
             self.camera.clear()
 
-        self._tick()
+        warmup_ticks = int(self.config.get("env", {}).get("spawn_warmup_ticks", 20))
+        for _ in range(warmup_ticks):
+            self._tick()
         self.camera.clear()
-        self._tick()
 
         self._update_spectator()
 
@@ -166,24 +175,51 @@ class CarlaLaneFollowingEnv(gym.Env):
         )
         return observation, reward_breakdown.total, termination.terminated, termination.truncated, info
 
-    def close(self) -> None:
+    def _cleanup_actors(self) -> None:
+        """에피소드 전환 시 vehicle과 sensor만 정리. world/client는 유지."""
         for actor in (self.camera, self.collision_sensor):
             if actor is not None:
-                actor.destroy()
+                try:
+                    actor.destroy()
+                except Exception:
+                    pass
         self.camera = None
         self.collision_sensor = None
 
         if self.vehicle is not None:
-            self.vehicle.destroy()
+            try:
+                if self.vehicle.is_alive:
+                    self.vehicle.destroy()
+            except Exception:
+                pass
             self.vehicle = None
 
+        self.route_definition = None
+
+    def _ensure_connected(self) -> None:
+        """world 연결이 살아있으면 그대로 재사용, 끊어진 경우에만 재연결."""
+        if self.world is not None:
+            try:
+                self.world.get_snapshot()
+                return
+            except Exception:
+                self.world = None
+                self.client = None
+                self.original_settings = None
+        self._connect()
+
+    def close(self) -> None:
+        self._cleanup_actors()
+
         if self.world is not None and self.original_settings is not None:
-            self.world.apply_settings(self.original_settings)
+            try:
+                self.world.apply_settings(self.original_settings)
+            except Exception:
+                pass
             self.original_settings = None
         self.world = None
         self.client = None
         # route_manager는 유지 — RNG 상태 보존으로 매 reset마다 다른 route 선택 가능
-        self.route_definition = None
         # hero_anchor는 삭제하지 않음 — 타일 스트리밍 유지
 
     def _connect(self) -> None:
@@ -222,7 +258,8 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.world.apply_settings(settings)
 
         settings = self.world.get_settings()
-        settings.tile_stream_distance = 4000
+        settings.tile_stream_distance = 2000
+        settings.actor_active_distance = 2000
         self.world.apply_settings(settings)
 
         self._spawn_hero_anchor()
@@ -309,28 +346,44 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._current_hero_anchor_index = anchor_index
         self._lift_hero_anchor()
 
-    def _sample_training_spawn(self) -> int:
-        """spawn_config에서 랜덤 spawn을 선택하고, 필요 시 hero를 해당 anchor로 이동한다."""
+    def _maybe_rotate_hero_anchor(self) -> None:
+        """anchor_switch_every 에피소드마다 hero anchor를 다음 위치로 이동한다."""
+        if not self._use_random_spawn():
+            return
+        if self.hero_anchor is None:
+            return
+        anchors = self._spawn_config["hero_anchors"]
+        # 첫 에피소드(1)는 이동 없이 초기 anchor 사용, 이후 매 N 에피소드마다 이동
+        if self._total_episodes == 1:
+            return
+        if (self._total_episodes - 1) % self._anchor_switch_every != 0:
+            return
+
         import carla
+        self._anchor_cycle_index = (self._anchor_cycle_index + 1) % len(anchors)
+        anchor_data = anchors[self._anchor_cycle_index]
+        sp = self.world.get_map().get_spawn_points()[anchor_data["index"]]
+        self.hero_anchor.set_location(
+            carla.Location(x=sp.location.x, y=sp.location.y, z=sp.location.z + 100.0)
+        )
+        self._current_hero_anchor_index = anchor_data["index"]
+        print(f"[Hero] anchor 이동 → index={anchor_data['index']} (ep {self._total_episodes})")
+        # 타일 로딩 대기
+        for _ in range(60):
+            self._tick()
+
+    def _sample_training_spawn(self) -> int:
+        """현재 hero anchor가 커버하는 spawn 중 랜덤 선택. 블랙리스트 spawn 제외."""
         import random as _random
         spawns = self._spawn_config["training_spawns"]
-        selected = _random.choice(spawns)
-        needed_anchor = selected["hero_anchor"]
-
-        if needed_anchor != self._current_hero_anchor_index:
-            anchors_by_idx = {a["index"]: a for a in self._spawn_config["hero_anchors"]}
-            anchor_data = anchors_by_idx[needed_anchor]
-            sp = self.world.get_map().get_spawn_points()[anchor_data["index"]]
-            # XY만 anchor로 이동, Z는 100m 위 유지 (도로 차단 방지)
-            self.hero_anchor.set_location(
-                carla.Location(x=sp.location.x, y=sp.location.y, z=sp.location.z + 100.0)
-            )
-            self._current_hero_anchor_index = needed_anchor
-            # 타일 로딩 대기 (Large Map)
-            for _ in range(30):
-                self._tick()
-
-        return int(selected["index"])
+        local_spawns = [s for s in spawns if s["hero_anchor"] == self._current_hero_anchor_index]
+        if not local_spawns:
+            local_spawns = spawns
+        filtered = local_spawns
+        selected = _random.choice(filtered)
+        self._last_spawn_index = int(selected["index"])
+        self._last_map_number = int(selected.get("map_number", -1))
+        return self._last_spawn_index
 
     def _spawn_vehicle_and_sensors(self) -> None:
         blueprint_library = self.world.get_blueprint_library()
@@ -431,6 +484,8 @@ class CarlaLaneFollowingEnv(gym.Env):
         return self.discrete_steers[action_index]
 
     def _update_spectator(self) -> None:
+        if not self.config.get("carla", {}).get("update_spectator", False):
+            return
         import carla
         import math
         spectator = self.world.get_spectator()

@@ -25,6 +25,7 @@ discrete_steers:
   - 0.4
   - 0.5
 
+
 weather:
   train_pool:
     - "ClearNoon"
@@ -40,5 +41,5 @@ training:
   gamma: 0.99
   gae_lambda: 0.95
   clip_range: 0.2
-  ent_coef: 0.05
+  ent_coef: 0.01
   seed: 0

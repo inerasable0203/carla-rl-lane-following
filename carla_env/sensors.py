@@ -67,8 +67,12 @@ class CameraSensor:
 
     def destroy(self) -> None:
         if self.actor is not None:
-            self.actor.stop()
-            self.actor.destroy()
+            try:
+                if self.actor.is_alive:
+                    self.actor.stop()
+                    self.actor.destroy()
+            except Exception:
+                pass
             self.actor = None
 
 
@@ -94,6 +98,10 @@ class CollisionSensor:
 
     def destroy(self) -> None:
         if self.actor is not None:
-            self.actor.stop()
-            self.actor.destroy()
+            try:
+                if self.actor.is_alive:
+                    self.actor.stop()
+                    self.actor.destroy()
+            except Exception:
+                pass
             self.actor = None

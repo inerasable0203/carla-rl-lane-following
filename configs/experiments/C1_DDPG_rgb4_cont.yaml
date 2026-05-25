@@ -12,6 +12,7 @@ camera:
 env:
   action_mode: "continuous"
 
+
 weather:
   train_pool:
     - "ClearNoon"

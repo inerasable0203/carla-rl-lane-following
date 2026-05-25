@@ -123,11 +123,13 @@ def main() -> None:
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", newline="", encoding="utf-8") as file:
+    file_exists = output_path.exists()
+    with output_path.open("a", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
+        if not file_exists:
+            writer.writeheader()
         writer.writerows(rows)
-    print(f"Saved evaluation results to {output_path}")
+    print(f"{'Appended' if file_exists else 'Saved'} {len(rows)} episodes → {output_path}")
 
 
 if __name__ == "__main__":

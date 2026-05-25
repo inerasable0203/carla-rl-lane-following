@@ -1,7 +1,7 @@
 carla:
   host: "127.0.0.1"
   port: 2000
-  timeout_seconds: 10.0
+  timeout_seconds: 30.0
   town: "Town11"
   weather: "ClearNoon"
   synchronous_mode: true
@@ -47,6 +47,7 @@ env:
   max_episode_steps: 10000
   max_stationary_steps: 80
   min_speed_mps: 0.1
+  anchor_switch_every: 1
 
 discrete_steers:
   - -0.5
