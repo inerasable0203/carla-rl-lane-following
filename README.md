@@ -5,6 +5,9 @@ MDP 문제 정의(observation, action space, reward)와 RL 알고리즘 선택�
 
 상세 구현 명세: `carla_lane_following_rl_implementation_spec_final.md`
 
+Continuous action space 학습 불안정성 진단과 안전한 ablation 방법:
+`docs/continuous_action_diagnostics.md`
+
 ## 환경 요건
 
 - Ubuntu 20.04 또는 22.04
