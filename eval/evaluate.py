@@ -18,6 +18,10 @@ from carla_env.config import load_config
 ALGO_MAP = {"PPO": PPO, "DDPG": DDPG, "TD3": TD3, "DQN": DQN, "A2C": A2C}
 
 
+def corrected_double_capped_pct(value: float) -> float:
+    return min(max(value * 2.0, 0.0), 100.0)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a trained model.")
     parser.add_argument("--model", required=True)
@@ -79,6 +83,7 @@ def main() -> None:
                 "max_steps", config.get("env", {}).get("max_episode_steps", 10000)
             )
             step_completion = info["episode_step"] / max_steps
+            step_completion_pct = corrected_double_capped_pct(step_completion * 100.0)
             fps = info["episode_step"] / episode_time_sec if episode_time_sec > 0 else 0.0
 
             rows.append({
@@ -87,7 +92,11 @@ def main() -> None:
                 "total_reward": total_reward,
                 "episode_length": info["episode_step"],
                 "episode_steps": info["episode_step"],  # spec alias
+                "max_steps": max_steps,
+                "max_length_progress": f"{info['episode_step']}/{max_steps}",
                 "step_completion": round(step_completion, 4),
+                "step_completion_pct": round(step_completion_pct, 2),
+                "max_length_progress_pct": round(step_completion_pct, 2),
                 "success": info["success"],
                 "route_completion": info["route_completion"],
                 "mean_lateral_error": sum(lateral_errors) / max(len(lateral_errors), 1),

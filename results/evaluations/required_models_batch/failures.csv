@@ -1,0 +1,51 @@
+time,model_id,display_name,split,episode,error_type,error,traceback
+2026-06-16T07:59:39,ppo_rgb1_cont,PPO RGB1 CONT,seen,2,RuntimeError,"time-out of 10000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000","Traceback (most recent call last):
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 662, in main
+    row = evaluate_episode(model_spec, model, env, config, split, episode)
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 490, in evaluate_episode
+    obs, info = env.reset()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 127, in reset
+    self._ensure_connected()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 253, in _ensure_connected
+    self._connect()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 291, in _connect
+    current_map = self.client.get_world().get_map().name
+RuntimeError: time-out of 10000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000
+"
+2026-06-16T08:20:51,ppo_rgb1_cont,PPO RGB1 CONT,unseen_weather,3,RuntimeError,"time-out of 10000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000","Traceback (most recent call last):
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 662, in main
+    row = evaluate_episode(model_spec, model, env, config, split, episode)
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 490, in evaluate_episode
+    obs, info = env.reset()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 131, in reset
+    self._spawn_vehicle_and_sensors()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 516, in _spawn_vehicle_and_sensors
+    self.camera.spawn()
+  File ""/home/idp0/carla-rl-following/carla_env/sensors.py"", line 44, in spawn
+    self.actor.listen(self._on_image)
+RuntimeError: time-out of 10000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000
+"
+2026-06-16T08:25:43,ppo_rgb1_cont,PPO RGB1 CONT,unseen_route,0,RuntimeError,Route 'town11_unseen_spawn_10' has fewer than two target waypoints.,"Traceback (most recent call last):
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 662, in main
+    row = evaluate_episode(model_spec, model, env, config, split, episode)
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 490, in evaluate_episode
+    obs, info = env.reset()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 131, in reset
+    self._spawn_vehicle_and_sensors()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 493, in _spawn_vehicle_and_sensors
+    self.route_definition = self.route_manager.prepare_route()
+  File ""/home/idp0/carla-rl-following/carla_env/route_manager.py"", line 138, in prepare_route
+    raise RuntimeError(f""Route '{route.route_id}' has fewer than two target waypoints."")
+RuntimeError: Route 'town11_unseen_spawn_10' has fewer than two target waypoints.
+"
+2026-06-16T12:18:00,ppo_rgb1_cont,PPO RGB1 CONT,unseen_town,0,RuntimeError,"time-out of 120000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000","Traceback (most recent call last):
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 662, in main
+    model = model_cls.load(model_spec.model_path, env=env)
+  File ""/home/idp0/carla-rl-following/eval/evaluate_all_models.py"", line 503, in evaluate_episode
+    previous_steer = 0.0
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 177, in step
+    self._tick()
+  File ""/home/idp0/carla-rl-following/carla_env/env.py"", line 550, in _tick
+    self.world.tick()
+RuntimeError: time-out of 120000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2000
+"

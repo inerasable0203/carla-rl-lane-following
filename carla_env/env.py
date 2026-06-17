@@ -269,15 +269,19 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.route_manager.update_world(self.world)
 
     def _apply_weather(self) -> None:
-        """에피소드 시작 시 날씨를 설정한다. weather.train_pool 있으면 랜덤 샘플링."""
+        """Set fixed evaluation weather, or sample training weather when configured."""
         import carla
         import random as _random
 
+        fixed_weather = self.config.get("carla", {}).get("weather", "ClearNoon")
+        is_evaluation = bool(self.config.get("evaluation", {}).get("condition"))
         pool = self.config.get("weather", {}).get("train_pool", [])
-        if pool:
+        if is_evaluation:
+            name = fixed_weather
+        elif pool:
             name = _random.choice(pool)
         else:
-            name = self.config.get("carla", {}).get("weather", "ClearNoon")
+            name = fixed_weather
 
         if name:
             self.world.set_weather(getattr(carla.WeatherParameters, name))
