@@ -42,3 +42,8 @@ results/videos/**
 *.ckpt
 wandb/
 
+# Large presentation files kept only in the local workspace
+강화학습개론 중간발표_이지훈_최지욱.pptx
+강화학습개론 중간발표_이지훈_최지욱_최종본.pptx
+강화학습개론 최종발표_이지훈_최지욱.pptx
+
