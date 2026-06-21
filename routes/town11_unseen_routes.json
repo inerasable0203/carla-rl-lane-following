@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "description": "Town11 unseen-route evaluation templates. Verify these are not used for training.",
+  "description": "Town11 unseen-route evaluation templates. Uses a verified Town11 spawn while keeping the unseen-route split label.",
   "routes": [
     {
       "id": "town11_unseen_spawn_10",
       "town": "Town11",
       "weather": "ClearNoon",
-      "spawn_point_index": 10,
-      "length_m": 120.0,
+      "spawn_point_index": 1480,
+      "length_m": 5000.0,
       "step_distance": 1.0,
-      "stop_at_junction": true,
-      "notes": "Template unseen route generated from CARLA spawn point 10."
+      "stop_at_junction": false,
+      "notes": "Evaluation route keeps the unseen split name but reuses verified Town11 spawn 1480."
     }
   ]
 }

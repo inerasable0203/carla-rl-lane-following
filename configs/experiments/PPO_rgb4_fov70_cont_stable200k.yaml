@@ -1,0 +1,44 @@
+include: "env_town11_train.yaml"
+
+experiment_id: "PPO_rgb4_fov70_cont_stable200k"
+
+observation:
+  frame_stack: 4
+  frame_interval: 1
+
+camera:
+  fov: 70
+
+env:
+  action_mode: "continuous"
+  anchor_switch_every: 1
+  spawn_switch_every_steps: 0
+
+route:
+  spawn_config_file: "configs/spawn_config.json"
+
+reward:
+  gamma_smooth: 1.0
+
+termination:
+  success_completion: 0.95
+
+weather:
+  train_pool:
+    - "ClearNoon"
+    - "CloudyNoon"
+
+training:
+  algorithm: "PPO"
+  policy: "CnnPolicy"
+  total_timesteps: 200000
+  learning_rate: 0.0001
+  n_steps: 512
+  batch_size: 64
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  target_kl: 0.05
+  checkpoint_freq: 2500
+  seed: 0

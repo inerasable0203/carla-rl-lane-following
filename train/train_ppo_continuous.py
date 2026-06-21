@@ -50,10 +50,13 @@ def main() -> None:
             check_env(env, warn=True)
 
         total_timesteps = int(training.get("total_timesteps", 200000))
-        save_freq = max(10000, int(training.get("n_steps", 256)) * 4)
+        save_freq = int(training.get("checkpoint_freq", max(10000, int(training.get("n_steps", 256)) * 4)))
 
         import re
         state_file = run_dir / "training_state.json"
+        policy_kwargs = dict(training.get("policy_kwargs", {}) or {})
+        if "log_std_init" in training and "log_std_init" not in policy_kwargs:
+            policy_kwargs["log_std_init"] = float(training["log_std_init"])
 
         if args.resume:
             resume_path = Path(args.resume)
@@ -64,6 +67,16 @@ def main() -> None:
                 episode_offset = json.loads(orig_state.read_text()).get("episode_count", 0)
 
             model = PPO.load(args.resume, env=env, verbose=1, tensorboard_log=str(run_dir))
+            if "log_std_init" in training and hasattr(model.policy, "log_std"):
+                import torch
+                with torch.no_grad():
+                    model.policy.log_std.fill_(float(training["log_std_init"]))
+            if "target_kl" in training:
+                model.target_kl = float(training["target_kl"])
+            if "n_epochs" in training:
+                model.n_epochs = int(training["n_epochs"])
+            if "max_grad_norm" in training:
+                model.max_grad_norm = float(training["max_grad_norm"])
             match = re.search(r"(\d+)_steps", resume_path.name)
             done_steps = int(match.group(1)) if match else 0
             if args.extra_steps:
@@ -86,8 +99,12 @@ def main() -> None:
                 batch_size=int(training.get("batch_size", 64)),
                 gamma=float(training.get("gamma", 0.99)),
                 gae_lambda=float(training.get("gae_lambda", 0.95)),
+                n_epochs=int(training.get("n_epochs", 10)),
                 clip_range=float(training.get("clip_range", 0.2)),
                 ent_coef=float(training.get("ent_coef", 0.0)),
+                max_grad_norm=float(training.get("max_grad_norm", 0.5)),
+                target_kl=float(training["target_kl"]) if "target_kl" in training else None,
+                policy_kwargs=policy_kwargs or None,
                 seed=int(training.get("seed", 0)),
                 verbose=1,
                 tensorboard_log=str(run_dir),

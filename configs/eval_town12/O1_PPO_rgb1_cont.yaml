@@ -3,6 +3,10 @@ include: "experiments/O1_PPO_rgb1_cont.yaml"
 carla:
   town: "Town12"
   weather: "ClearNoon"
+  timeout_seconds: 120.0
+  update_spectator: true
+  tile_stream_distance: 2000
+  actor_active_distance: 2000
 
 route:
   route_file: "routes/town12_eval_routes.json"
@@ -13,8 +17,3 @@ route:
 weather:
   train_pool:
     - "ClearNoon"
-    - "CloudyNoon"
-    - "WetNoon"
-    - "MidRainyNoon"
-    - "HardRainNoon"
-    - "ClearSunset"

@@ -34,7 +34,7 @@ weather:
 training:
   algorithm: "DQN"
   policy: "CnnPolicy"
-  total_timesteps: 300000
+  total_timesteps: 200000
   learning_rate: 0.0001
   buffer_size: 10000
   batch_size: 32
@@ -43,4 +43,5 @@ training:
   exploration_final_eps: 0.05
   learning_starts: 1000
   train_freq: 4
+  checkpoint_freq: 2500
   seed: 0

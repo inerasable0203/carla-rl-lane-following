@@ -12,7 +12,9 @@ client.set_timeout(60.0)
 
 print("Loading Town11...")
 
-world = client.load_world("Town11")
+world = client.get_world()
+if "Town11" not in world.get_map().name:
+    world = client.load_world("Town11")
 settings = world.get_settings()
 settings.tile_stream_distance = 4000
 world.apply_settings(settings)

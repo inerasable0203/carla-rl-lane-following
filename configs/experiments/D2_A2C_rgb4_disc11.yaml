@@ -11,6 +11,12 @@ camera:
 
 env:
   action_mode: "discrete"
+  spawn_switch_every_steps: 5000
+  spawn_warmup_ticks: 60
+
+termination:
+  lane_departure_ratio: 0.45
+  lane_departure_grace_steps: 30
 
 discrete_steers:
   - -0.5
@@ -34,11 +40,17 @@ weather:
 training:
   algorithm: "A2C"
   policy: "CnnPolicy"
-  total_timesteps: 300000
-  learning_rate: 0.0007
-  n_steps: 5
+  total_timesteps: 200000
+  learning_rate: 0.0001
+  n_steps: 64
   gamma: 0.99
-  gae_lambda: 1.0
+  gae_lambda: 0.95
   ent_coef: 0.01
   vf_coef: 0.5
+  max_grad_norm: 0.5
+  rms_prop_eps: 0.00001
+  use_rms_prop: true
+  normalize_advantage: true
+  stats_window_size: 100
+  checkpoint_freq: 2500
   seed: 0

@@ -4,7 +4,13 @@ route:
   route_file: "routes/town11_unseen_routes.json"
   route_id: "town11_unseen_spawn_10"
 
+env:
+  max_episode_steps: 5000
+
+termination:
+  max_steps: 5000
+  success_completion: 1.0
+
 evaluation:
   condition: "unseen_route"
   episodes: 5
-

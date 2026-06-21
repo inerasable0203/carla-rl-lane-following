@@ -40,7 +40,7 @@ route:
   search_ahead: 30
   anchor_spawn_index: 1480
   # generate_spawn_config.py 실행 후 아래 주석을 해제하면 랜덤 spawn 모드 활성화
-  spawn_config_file: "configs/spawn_config.json"
+  spawn_config_file: "configs/spawn_config_no_anchor1719.json"
 
 env:
   action_mode: "continuous"
@@ -48,6 +48,7 @@ env:
   max_stationary_steps: 80
   min_speed_mps: 0.1
   anchor_switch_every: 1
+  spawn_switch_every_steps: 5000
 
 discrete_steers:
   - -0.5

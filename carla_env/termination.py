@@ -27,12 +27,14 @@ def check_termination(
 ) -> TerminationResult:
     termination_config = config.get("termination", {})
     lane_departure_ratio = float(termination_config.get("lane_departure_ratio", 0.5))
+    lane_departure_grace_steps = int(termination_config.get("lane_departure_grace_steps", 0))
     max_heading_error = float(termination_config.get("max_heading_error", 1.57079632679))
     max_steps = int(termination_config.get("max_steps", config.get("env", {}).get("max_episode_steps", 1000)))
     success_completion = float(termination_config.get("success_completion", 0.95))
     stuck_steps = int(termination_config.get("stuck_steps", config.get("env", {}).get("max_stationary_steps", 80)))
 
-    lane_departure = abs(lateral_error) > lane_departure_ratio * lane_width
+    lane_departure_detected = abs(lateral_error) > lane_departure_ratio * lane_width
+    lane_departure = lane_departure_detected and episode_step > lane_departure_grace_steps
     wrong_heading = abs(heading_error) > max_heading_error
     success = route_completion >= success_completion
     timeout = episode_step >= max_steps

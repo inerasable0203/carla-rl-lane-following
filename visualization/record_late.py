@@ -86,11 +86,28 @@ class FollowCamera:
             self.actor = None
 
 
+def sync_spectator_chase(world, vehicle):
+    """Keep the CARLA spectator near the same third-person chase view."""
+    try:
+        import carla
+
+        vehicle_tf = vehicle.get_transform()
+        forward = vehicle_tf.get_forward_vector()
+        location = vehicle_tf.location - 8.0 * forward + carla.Location(z=4.0)
+        rotation = carla.Rotation(
+            pitch=-12.0,
+            yaw=vehicle_tf.rotation.yaw,
+            roll=0.0,
+        )
+        world.get_spectator().set_transform(carla.Transform(location, rotation))
+    except Exception:
+        pass
+
+
 def draw_hud(frame: np.ndarray, step: int, speed: float, steer: float,
              reward: float, completion: float, model_name: str) -> np.ndarray:
     frame = frame.copy()
     lines = [
-        f"[TRAINED MODEL]  {model_name}",
         f"step: {step}   completion: {completion * 100:.1f}%",
         f"speed: {speed * 3.6:.1f} km/h   steer: {steer:+.3f}   reward: {reward:+.1f}",
     ]
@@ -113,6 +130,10 @@ def main():
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--out", default="visualization/output/late_training.mp4")
+    parser.add_argument("--stop-on-lane-departure", action="store_true",
+                        help="Stop recording immediately when lane departure is detected.")
+    parser.add_argument("--stop-on-done", action="store_true",
+                        help="Stop recording on any episode termination/truncation instead of resetting.")
     args = parser.parse_args()
 
     out_path = Path(args.out)
@@ -144,6 +165,7 @@ def main():
         follow_cam.spawn()
         for _ in range(5):
             env.world.tick()
+            sync_spectator_chase(env.world, env.vehicle)
 
         print(f"Recording {total_steps} steps total ({args.episodes} episodes × {args.steps} steps) → {out_path}")
         print(f"Duration: {total_steps / args.fps:.0f}s at {args.fps}fps")
@@ -151,6 +173,7 @@ def main():
         while step < total_steps:
             action, _ = model.predict(obs, deterministic=True)
             obs, reward, terminated, truncated, info = env.step(action)
+            sync_spectator_chase(env.world, env.vehicle)
             ep_reward += reward
             step += 1
             ep_step += 1
@@ -165,8 +188,15 @@ def main():
                 writer.write(frame)
 
             if terminated or truncated:
+                reason = info.get("termination_reason") or "unknown"
                 ep += 1
-                print(f"  Episode {ep} ended at step {ep_step}  reward={ep_reward:.1f}  total={step}/{total_steps}")
+                print(
+                    f"  Episode {ep} ended at step {ep_step}  "
+                    f"reward={ep_reward:.1f}  total={step}/{total_steps}  reason={reason}"
+                )
+                if args.stop_on_done or (args.stop_on_lane_departure and info.get("lane_departure", False)):
+                    break
+
                 ep_reward = 0.0
                 ep_step = 0
 
@@ -176,6 +206,7 @@ def main():
                 follow_cam.spawn()
                 for _ in range(5):
                     env.world.tick()
+                    sync_spectator_chase(env.world, env.vehicle)
 
         if follow_cam:
             follow_cam.destroy()

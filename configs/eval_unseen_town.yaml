@@ -3,10 +3,23 @@ include: "configs/env_town11_train.yaml"
 carla:
   town: "Town12"
   weather: "ClearNoon"
+  timeout_seconds: 120.0
+  update_spectator: true
+  tile_stream_distance: 2000
+  actor_active_distance: 2000
 
 route:
   route_file: "routes/town12_eval_routes.json"
   route_id: "town12_eval_spawn_0"
+  spawn_config_file: null
+  anchor_spawn_index: 0
+
+env:
+  max_episode_steps: 5000
+
+termination:
+  max_steps: 5000
+  success_completion: 1.0
 
 evaluation:
   condition: "unseen_town"
