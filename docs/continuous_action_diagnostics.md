@@ -4,7 +4,7 @@
 
 ## Current interpretation
 
-`visualization/output/learning_curves_reward.png`와 `learning_curves_eplen.png`를 함께 보면 continuous 실험은 전부 실패한 것이 아니다. `O1_PPO_rgb1_cont`는 300k 부근까지 높은 reward와 긴 episode length를 유지한다. 반면 `O4_PPO_rgb4_cont_fov70`, `O5_PPO_rgb4_cont_fov110`처럼 일부 continuous RGB4/FOV 조합은 특정 시점 이후 reward와 episode length가 동시에 급락한다.
+`visualization/output/learning_curves_reward.png`와 `learning_curves_eplen.png`를 함께 보면 continuous 실험은 전부 실패한 것이 아니다. `O1_PPO_rgb1_cont`는 300k 부근까지 높은 reward와 긴 episode length를 유지한다. 반면 `O3_PPO_rgb4_cont_fov70`, `O4_PPO_rgb4_cont_fov110`처럼 일부 continuous RGB4/FOV 조합은 특정 시점 이후 reward와 episode length가 동시에 급락한다.
 
 이 패턴은 reward 함수 자체가 갑자기 바뀐 것보다는, policy가 더 빨리 `lane_departure` 종료 조건에 걸리는 쪽에 가깝다. 실제 로그에서도 붕괴 구간은 `reason=lane_departure`, `len=22` 전후, `lateral_error`가 약 1.08m 수준으로 반복된다.
 

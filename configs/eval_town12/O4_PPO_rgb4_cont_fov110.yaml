@@ -1,4 +1,4 @@
-include: "experiments/O4_PPO_rgb4_cont_fov70.yaml"
+include: "experiments/O4_PPO_rgb4_cont_fov110.yaml"
 
 carla:
   town: "Town12"

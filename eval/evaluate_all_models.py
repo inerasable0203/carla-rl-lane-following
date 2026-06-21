@@ -34,6 +34,7 @@ SPLIT_CONFIGS = {
 }
 SPLIT_ORDER = ["seen", "unseen_weather", "unseen_route", "unseen_town"]
 UNSEEN_TOWN_STREAMING_AREA_M = 600.0
+REQUIRED_MODEL_ROOT = "results/completed/required_models"
 
 
 @dataclass(frozen=True)
@@ -47,95 +48,117 @@ class ModelSpec:
     checkpoint_label: str = "selected"
 
 
+def required_model_file(model_id: str, filename: str) -> str:
+    return f"{REQUIRED_MODEL_ROOT}/{model_id}/{filename}"
+
+
 MODEL_SPECS: list[ModelSpec] = [
     ModelSpec(
-        model_id="ppo_rgb1_cont",
-        display_name="PPO RGB1 CONT",
+        model_id="O1_PPO_rgb1_cont",
+        display_name="O1_PPO_rgb1_cont",
         algorithm="PPO",
         action_mode="continuous",
-        model_path="results/completed/continuous/O1_PPO_rgb1_cont/final.zip",
-        config_path="results/completed/continuous/O1_PPO_rgb1_cont/config.yaml",
+        model_path=required_model_file("O1_PPO_rgb1_cont", "final.zip"),
+        config_path=required_model_file("O1_PPO_rgb1_cont", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ppo_rgb4_cont",
-        display_name="PPO RGB4 CONT",
+        model_id="O2_PPO_rgb4_cont",
+        display_name="O2_PPO_rgb4_cont",
         algorithm="PPO",
         action_mode="continuous",
-        model_path="results/completed/continuous/O2_PPO_rgb4_cont/final.zip",
-        config_path="results/completed/continuous/O2_PPO_rgb4_cont/config.yaml",
+        model_path=required_model_file("O2_PPO_rgb4_cont", "final.zip"),
+        config_path=required_model_file("O2_PPO_rgb4_cont", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ppo_rgb4_cont_fov70",
-        display_name="PPO RGB4 CONT FOV70",
+        model_id="O3_PPO_rgb4_cont_fov70",
+        display_name="O3_PPO_rgb4_cont_fov70",
         algorithm="PPO",
         action_mode="continuous",
-        model_path="results/completed/continuous/O4_PPO_rgb4_cont_fov70/final.zip",
-        config_path="results/completed/continuous/O4_PPO_rgb4_cont_fov70/config.yaml",
+        model_path=required_model_file("O3_PPO_rgb4_cont_fov70", "final.zip"),
+        config_path=required_model_file("O3_PPO_rgb4_cont_fov70", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ppo_rgb4_cont_fov110",
-        display_name="PPO RGB4 CONT FOV110",
+        model_id="O4_PPO_rgb4_cont_fov110",
+        display_name="O4_PPO_rgb4_cont_fov110",
         algorithm="PPO",
         action_mode="continuous",
-        model_path="results/completed/continuous/O5_PPO_rgb4_cont_fov110/final.zip",
-        config_path="results/completed/continuous/O5_PPO_rgb4_cont_fov110/config.yaml",
+        model_path=required_model_file("O4_PPO_rgb4_cont_fov110", "final.zip"),
+        config_path=required_model_file("O4_PPO_rgb4_cont_fov110", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ddpg_rgb4_cont",
-        display_name="DDPG RGB4 CONT",
+        model_id="C0_PPO_rgb1_cont",
+        display_name="C0_PPO_rgb1_cont",
+        algorithm="PPO",
+        action_mode="continuous",
+        model_path=required_model_file("C0_PPO_rgb1_cont", "final.zip"),
+        config_path=required_model_file("C0_PPO_rgb1_cont", "config.yaml"),
+        checkpoint_label="final",
+    ),
+    ModelSpec(
+        model_id="C1_DDPG_rgb4_cont",
+        display_name="C1_DDPG_rgb4_cont",
         algorithm="DDPG",
         action_mode="continuous",
-        model_path="results/checkpoints/continuous/20260615_090350/final.zip",
-        config_path="results/checkpoints/continuous/20260615_090350/config.yaml",
+        model_path=required_model_file("C1_DDPG_rgb4_cont", "final.zip"),
+        config_path=required_model_file("C1_DDPG_rgb4_cont", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="td3_rgb4_cont",
-        display_name="TD3 RGB4 CONT",
+        model_id="C2_TD3_rgb4_cont",
+        display_name="C2_TD3_rgb4_cont",
         algorithm="TD3",
         action_mode="continuous",
-        model_path="results/checkpoints/continuous/20260615_121916/final.zip",
-        config_path="results/checkpoints/continuous/20260615_121916/config.yaml",
+        model_path=required_model_file("C2_TD3_rgb4_cont", "final.zip"),
+        config_path=required_model_file("C2_TD3_rgb4_cont", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ppo_rgb1_disc11",
-        display_name="PPO RGB1 DISC11",
+        model_id="C3_PPO_rgb4_cont",
+        display_name="C3_PPO_rgb4_cont",
+        algorithm="PPO",
+        action_mode="continuous",
+        model_path=required_model_file("C3_PPO_rgb4_cont", "final.zip"),
+        config_path=required_model_file("C3_PPO_rgb4_cont", "config.yaml"),
+        checkpoint_label="final",
+    ),
+    ModelSpec(
+        model_id="D0_PPO_rgb1_disc11",
+        display_name="D0_PPO_rgb1_disc11",
         algorithm="PPO",
         action_mode="discrete",
-        model_path="results/completed/discrete/D0_PPO_rgb1_disc11/final.zip",
-        config_path="results/completed/discrete/D0_PPO_rgb1_disc11/config.yaml",
+        model_path=required_model_file("D0_PPO_rgb1_disc11", "final.zip"),
+        config_path=required_model_file("D0_PPO_rgb1_disc11", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="dqn_rgb4_disc11",
-        display_name="DQN RGB4 DISC11",
+        model_id="D1_DQN_rgb4_disc11",
+        display_name="D1_DQN_rgb4_disc11",
         algorithm="DQN",
         action_mode="discrete",
-        model_path="results/checkpoints/discrete/20260615_132655/final.zip",
-        config_path="results/checkpoints/discrete/20260615_132655/config.yaml",
+        model_path=required_model_file("D1_DQN_rgb4_disc11", "final.zip"),
+        config_path=required_model_file("D1_DQN_rgb4_disc11", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="a2c_rgb4_disc11",
-        display_name="A2C RGB4 DISC11",
+        model_id="D2_A2C_rgb4_disc11",
+        display_name="D2_A2C_rgb4_disc11",
         algorithm="A2C",
         action_mode="discrete",
-        model_path="results/checkpoints/discrete/20260616_084025/final.zip",
-        config_path="results/checkpoints/discrete/20260616_084025/config.yaml",
+        model_path=required_model_file("D2_A2C_rgb4_disc11", "final.zip"),
+        config_path=required_model_file("D2_A2C_rgb4_disc11", "config.yaml"),
         checkpoint_label="final",
     ),
     ModelSpec(
-        model_id="ppo_rgb4_disc11",
-        display_name="PPO RGB4 DISC11",
+        model_id="D3_PPO_rgb4_disc11",
+        display_name="D3_PPO_rgb4_disc11",
         algorithm="PPO",
         action_mode="discrete",
-        model_path="results/completed/discrete/D3_PPO_rgb4_disc11/final.zip",
-        config_path="results/completed/discrete/D3_PPO_rgb4_disc11/config.yaml",
+        model_path=required_model_file("D3_PPO_rgb4_disc11", "final.zip"),
+        config_path=required_model_file("D3_PPO_rgb4_disc11", "config.yaml"),
         checkpoint_label="final",
     ),
 ]
@@ -611,7 +634,12 @@ def validate_paths(models: list[ModelSpec]) -> None:
                 missing.append(path)
     if missing:
         joined = "\n".join(f"  - {path}" for path in missing)
-        raise FileNotFoundError(f"Missing model/config path(s):\n{joined}")
+        raise FileNotFoundError(
+            "Missing model/config path(s):\n"
+            f"{joined}\n\n"
+            "Run `python scripts/collect_required_models.py` to create the "
+            "canonical required-model directory from local training artifacts."
+        )
 
 
 def main() -> None:

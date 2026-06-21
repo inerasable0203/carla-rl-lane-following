@@ -43,7 +43,7 @@ class RecordingPlan:
     eval_max_steps: int
 
 
-def safe_video_name(name: str) -> str:
+def safe_file_stem(name: str) -> str:
     return "_".join(name.strip().split())
 
 
@@ -142,7 +142,7 @@ def write_eval_config(model: ModelSpec, split: str, output_dir: Path) -> tuple[P
     config = build_eval_config(model, split)
     config_dir = output_dir / "_eval_configs"
     config_dir.mkdir(parents=True, exist_ok=True)
-    config_path = config_dir / f"{safe_video_name(model.display_name)}__{split}.yaml"
+    config_path = config_dir / f"{safe_file_stem(model.model_id)}__{split}.yaml"
     with config_path.open("w", encoding="utf-8") as file:
         yaml.safe_dump(config, file, sort_keys=False)
     return config_path, config
@@ -255,7 +255,7 @@ def record_model(
     rerun_existing: bool,
 ) -> str:
     title = plan.model.display_name
-    safe_name = safe_video_name(title)
+    safe_name = safe_file_stem(plan.model.model_id)
     final_path = output_dir / f"{safe_name}.mp4"
 
     checkpoint_label = (
@@ -397,7 +397,7 @@ def main() -> None:
         "--models",
         nargs="*",
         default=None,
-        help="Optional model_id/display_name filters. Defaults to all 10 required models.",
+        help="Optional model_id/display_name filters. Defaults to all 12 required models.",
     )
     parser.add_argument("--keep-attempts", action="store_true")
     parser.add_argument(

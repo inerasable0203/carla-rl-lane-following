@@ -1366,8 +1366,8 @@ episode별로 기록:
 결과 CSV 예시:
 
 ```text
-results/eval/B0_DDPG_rgb1_cont/eval_summary.csv
-results/eval/B0_DDPG_rgb1_cont/episodes.csv
+results/eval/C1_DDPG_rgb4_cont/eval_summary.csv
+results/eval/C1_DDPG_rgb4_cont/episodes.csv
 ```
 
 ---
@@ -1483,7 +1483,7 @@ python scripts/validate_routes.py --config configs/routes/town12_routes.yaml
 ### 17.3 training
 
 ```bash
-python scripts/train.py --config configs/experiments/B0_DDPG_rgb1_cont.yaml
+python scripts/train.py --config configs/experiments/C1_DDPG_rgb4_cont.yaml
 python scripts/train.py --config configs/experiments/C2_TD3_rgb4_cont.yaml
 python scripts/train.py --config configs/experiments/D1_DQN_rgb4_disc11.yaml
 ```
@@ -1508,7 +1508,7 @@ carla-lane-rl/
 │   │   ├── town11_routes.yaml
 │   │   └── town12_routes.yaml
 │   ├── experiments/
-│   │   ├── B0_DDPG_rgb1_cont.yaml
+│   │   ├── C1_DDPG_rgb4_cont.yaml
 │   │   ├── O2_PPO_rgb4_cont.yaml
 │   │   ├── C2_TD3_rgb4_cont.yaml
 │   │   └── D1_DQN_rgb4_disc11.yaml

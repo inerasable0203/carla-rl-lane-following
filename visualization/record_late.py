@@ -1,9 +1,9 @@
 """Record late-training video using a trained discrete model.
 
 Usage:
-    python visualization/record_late.py --model results/completed/discrete/D0_PPO_rgb1_disc11/final.zip --steps 1320
-    python visualization/record_late.py --model results/completed/discrete/D0_PPO_rgb1_disc11/final.zip \
-        --config configs/experiments/D0_PPO_rgb1_disc11.yaml --steps 1320
+    python visualization/record_late.py --model results/completed/required_models/D0_PPO_rgb1_disc11/final.zip --steps 1320
+    python visualization/record_late.py --model results/completed/required_models/D0_PPO_rgb1_disc11/final.zip \
+        --config results/completed/required_models/D0_PPO_rgb1_disc11/config.yaml --steps 1320
 """
 
 from __future__ import annotations
@@ -122,7 +122,7 @@ def draw_hud(frame: np.ndarray, step: int, speed: float, steer: float,
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, help="Path to trained model (.zip)")
-    parser.add_argument("--config", default="configs/experiments/D0_PPO_rgb1_disc11.yaml")
+    parser.add_argument("--config", default="results/completed/required_models/D0_PPO_rgb1_disc11/config.yaml")
     parser.add_argument("--algorithm", choices=list(ALGO_MAP.keys()), default="PPO")
     parser.add_argument("--steps", type=int, default=1320, help="Max steps to record per episode")
     parser.add_argument("--episodes", type=int, default=1, help="Number of episodes to record")

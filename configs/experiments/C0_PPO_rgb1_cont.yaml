@@ -1,17 +1,17 @@
 include: "env_town11_train.yaml"
 
-experiment_id: "O5_PPO_rgb4_cont_fov110"
+experiment_id: "C0_PPO_rgb1_cont"
 
 observation:
-  frame_stack: 4
+  frame_stack: 1
   frame_interval: 1
 
 camera:
-  fov: 110
+  fov: 90
 
 env:
   action_mode: "continuous"
-  anchor_switch_every: 1
+  anchor_switch_every: 10
   spawn_switch_every_steps: 0
 
 route:
@@ -33,13 +33,11 @@ training:
   algorithm: "PPO"
   policy: "CnnPolicy"
   total_timesteps: 300000
-  learning_rate: 0.0001
-  n_steps: 512
+  learning_rate: 0.0003
+  n_steps: 256
   batch_size: 64
   gamma: 0.99
   gae_lambda: 0.95
   clip_range: 0.2
-  ent_coef: 0.01
-  target_kl: 0.05
-  checkpoint_freq: 2500
+  ent_coef: 0.05
   seed: 0

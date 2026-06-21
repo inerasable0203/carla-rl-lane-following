@@ -211,7 +211,7 @@ def _zero_init_actor_output(model: DDPG) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train DDPG with continuous steering.")
-    parser.add_argument("--config", default="configs/experiments/B0_DDPG_rgb1_cont.yaml")
+    parser.add_argument("--config", default="configs/experiments/C1_DDPG_rgb4_cont.yaml")
     parser.add_argument("--check-env", action="store_true")
     args = parser.parse_args()
 
