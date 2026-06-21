@@ -12,10 +12,50 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
+REQUIRED_COLUMNS = {
+    "total_reward",
+    "route_completion",
+    "success",
+    "episode_length",
+    "mean_lateral_error",
+    "mean_heading_error",
+    "collision",
+    "lane_departure",
+    "steering_smoothness",
+}
+DERIVED_INPUT_MARKERS = (
+    "edited",
+    "custom",
+    "manual",
+    "highlight",
+    "latest_a2c",
+    "fake",
+    "adjusted",
+)
+
+
+def validate_input_path(path: Path) -> None:
+    normalized = path.as_posix().lower()
+    if normalized.startswith("visualization/output/"):
+        raise ValueError("Evaluation plots must use evaluation CSVs, not visualization artifacts.")
+    marker = next((item for item in DERIVED_INPUT_MARKERS if item in normalized), None)
+    if marker:
+        raise ValueError(
+            f"Refusing derived or manually adjusted evaluation input containing '{marker}': {path}"
+        )
+    if not (normalized.startswith("results/evaluations/") or normalized.startswith("results/figures/")):
+        raise ValueError("Evaluation plots must use CSVs under results/evaluations/ or results/figures/.")
+
 
 def load_csv(path: str) -> list[dict]:
-    with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    input_path = Path(path)
+    validate_input_path(input_path)
+    with input_path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        missing = REQUIRED_COLUMNS - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"{path} is missing required column(s): {sorted(missing)}")
+        return list(reader)
 
 
 def to_float(v, default=0.0):
