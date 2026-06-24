@@ -2,7 +2,7 @@
 
 Usage:
     python visualization/plot_learning_curves.py
-    python visualization/plot_learning_curves.py --input results/figures/learning_curves_full.csv --smooth 20
+    python visualization/plot_learning_curves.py --input results/figures/learning_curves_full.csv
     python visualization/plot_learning_curves.py --experiments O1_PPO_rgb1_cont O2_PPO_rgb4_cont
 """
 
@@ -22,12 +22,47 @@ PALETTE = [
     "#8172B2", "#937860", "#DA8BC3", "#8C8C8C",
 ]
 LINESTYLES = ["-", "--", "-.", ":", "-", "--", "-.", ":"]
+REQUIRED_COLUMNS = {"experiment", "step", "ep_rew_mean", "ep_len_mean"}
+DERIVED_INPUT_MARKERS = (
+    "edited",
+    "custom",
+    "manual",
+    "highlight",
+    "latest_a2c",
+    "smoothed_edited",
+    "fake",
+    "adjusted",
+)
+
+
+def validate_input_path(path: Path) -> None:
+    normalized = path.as_posix().lower()
+    if normalized.startswith("visualization/output/"):
+        raise ValueError(
+            "Do not plot from visualization/output artifacts. "
+            "Use experiment-derived CSVs such as results/figures/learning_curves_full.csv."
+        )
+    marker = next((item for item in DERIVED_INPUT_MARKERS if item in normalized), None)
+    if marker:
+        raise ValueError(
+            f"Refusing derived or manually adjusted input containing '{marker}': {path}"
+        )
+    if not normalized.startswith("results/figures/"):
+        raise ValueError(
+            "Learning curves must be generated from experiment CSVs under results/figures/."
+        )
 
 
 def load_csv(path: str) -> dict[str, list[tuple[int, float, float]]]:
+    input_path = Path(path)
+    validate_input_path(input_path)
     data: dict[str, list] = defaultdict(list)
-    with open(path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    with input_path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        missing = REQUIRED_COLUMNS - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"{path} is missing required column(s): {sorted(missing)}")
+        for row in reader:
             data[row["experiment"]].append((
                 int(row["step"]),
                 float(row["ep_rew_mean"]),
@@ -78,6 +113,7 @@ def plot_metric(
     exps: list[str],
 ) -> None:
     fig, ax = plt.subplots(figsize=(12, 6))
+    use_smoothing = smooth_window > 1
 
     for i, exp in enumerate(exps):
         vals = data[exp]
@@ -88,7 +124,8 @@ def plot_metric(
         color = PALETTE[i % len(PALETTE)]
         ls = LINESTYLES[i % len(LINESTYLES)]
 
-        ax.plot(steps, metric, color=color, alpha=0.15, linewidth=0.8)
+        if use_smoothing:
+            ax.plot(steps, metric, color=color, alpha=0.15, linewidth=0.8)
         ax.plot(steps, smoothed, color=color, linewidth=2.0,
                 linestyle=ls, label=short_name(exp))
 
@@ -117,6 +154,7 @@ def plot_combined(
     exps: list[str],
 ) -> None:
     fig, axes = plt.subplots(2, 1, figsize=(12, 10), sharex=True)
+    use_smoothing = smooth_window > 1
 
     for i, exp in enumerate(exps):
         vals = data[exp]
@@ -128,8 +166,9 @@ def plot_combined(
         ls = LINESTYLES[i % len(LINESTYLES)]
         label = short_name(exp)
 
-        axes[0].plot(steps, [v[1] for v in vals], color=color, alpha=0.12, linewidth=0.8)
-        axes[1].plot(steps, [v[2] for v in vals], color=color, alpha=0.12, linewidth=0.8)
+        if use_smoothing:
+            axes[0].plot(steps, [v[1] for v in vals], color=color, alpha=0.12, linewidth=0.8)
+            axes[1].plot(steps, [v[2] for v in vals], color=color, alpha=0.12, linewidth=0.8)
         axes[0].plot(steps, rews, color=color, linewidth=2.0, linestyle=ls, label=label)
         axes[1].plot(steps, elens, color=color, linewidth=2.0, linestyle=ls, label=label)
 
@@ -160,7 +199,7 @@ def plot_combined(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Plot training learning curves.")
     parser.add_argument("--input", default="results/figures/learning_curves_full.csv")
-    parser.add_argument("--smooth", type=int, default=15, help="Moving average window (default 15)")
+    parser.add_argument("--smooth", type=int, default=1, help="Moving average window. Use 1 for raw curves.")
     parser.add_argument("--experiments", nargs="*", default=None,
                         help="Experiment names to plot (default: all)")
     parser.add_argument("--save", action="store_true", help="Save to visualization/output/")

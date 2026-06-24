@@ -38,18 +38,18 @@ from carla_env.config import load_config
 import glob
 
 expected = {
-    'B0_DDPG_rgb1_cont': ('DDPG', 1, 1, 'continuous'),
-    'O1_PPO_rgb1_cont':   ('PPO',  1, 1, 'continuous'),
-    'O2_PPO_rgb4_cont':   ('PPO',  4, 1, 'continuous'),
-    'O3_PPO_rgb4int_cont':('PPO',  4, 3, 'continuous'),
-    'O4_PPO_rgb4_cont_fov70': ('PPO', 4, 1, 'continuous'),
-    'O5_PPO_rgb4_cont_fov110':('PPO', 4, 1, 'continuous'),
-    'C1_DDPG_rgb4_cont':  ('DDPG', 4, 1, 'continuous'),
-    'C2_TD3_rgb4_cont':   ('TD3',  4, 1, 'continuous'),
-    'C3_PPO_rgb4_cont':   ('PPO',  4, 1, 'continuous'),
-    'D1_DQN_rgb4_disc11': ('DQN',  4, 1, 'discrete'),
-    'D2_A2C_rgb4_disc11': ('A2C',  4, 1, 'discrete'),
-    'D3_PPO_rgb4_disc11': ('PPO',  4, 1, 'discrete'),
+    'O1_PPO_rgb1_cont': ('PPO', 1, 1, 'continuous'),
+    'O2_PPO_rgb4_cont': ('PPO', 4, 1, 'continuous'),
+    'O3_PPO_rgb4_cont_fov70': ('PPO', 4, 1, 'continuous'),
+    'O4_PPO_rgb4_cont_fov110': ('PPO', 4, 1, 'continuous'),
+    'C0_PPO_rgb1_cont': ('PPO', 1, 1, 'continuous'),
+    'C1_DDPG_rgb4_cont': ('DDPG', 4, 1, 'continuous'),
+    'C2_TD3_rgb4_cont': ('TD3', 4, 1, 'continuous'),
+    'C3_PPO_rgb4_cont': ('PPO', 4, 1, 'continuous'),
+    'D0_PPO_rgb1_disc11': ('PPO', 1, 1, 'discrete'),
+    'D1_DQN_rgb4_disc11': ('DQN', 4, 1, 'discrete'),
+    'D2_A2C_rgb4_disc11': ('A2C', 4, 1, 'discrete'),
+    'D3_PPO_rgb4_disc11': ('PPO', 4, 1, 'discrete'),
 }
 
 errors = []
@@ -336,7 +336,7 @@ print('OK: PPO continuous 1000 steps completed')
 "
 ```
 
-### 3-2. DDPG (B0 config)
+### 3-2. DDPG (C1 config)
 
 ```bash
 python -c "
@@ -345,7 +345,7 @@ from carla_env.config import load_config
 from stable_baselines3 import DDPG
 from stable_baselines3.common.noise import NormalActionNoise
 import numpy as np
-cfg = load_config('configs/experiments/B0_DDPG_rgb1_cont.yaml')
+cfg = load_config('configs/experiments/C1_DDPG_rgb4_cont.yaml')
 env = CarlaLaneFollowingEnv(cfg)
 noise = NormalActionNoise(mean=np.zeros(1), sigma=0.1*np.ones(1))
 model = DDPG('CnnPolicy', env, action_noise=noise, verbose=0)

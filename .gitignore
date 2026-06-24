@@ -20,18 +20,30 @@ env/
 .DS_Store
 Thumbs.db
 
-# CARLA / RL outputs
-results/checkpoints/**
-results/figures/**
-results/logs/**
-results/videos/**
+# CARLA / RL generated outputs
+logs/
+error.txt
+results/**
+!results/
+!results/checkpoints/
 !results/checkpoints/.gitkeep
+!results/figures/
 !results/figures/.gitkeep
+!results/logs/
 !results/logs/.gitkeep
+!results/videos/
 !results/videos/.gitkeep
+visualization/output/**
 
 # Local data and generated artifacts
 *.egg-info/
+*.csv
+*.jsonl
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.zip
 *.mp4
 *.avi
 *.npy
@@ -46,4 +58,3 @@ wandb/
 강화학습개론 중간발표_이지훈_최지욱.pptx
 강화학습개론 중간발표_이지훈_최지욱_최종본.pptx
 강화학습개론 최종발표_이지훈_최지욱.pptx
-

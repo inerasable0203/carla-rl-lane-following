@@ -11,6 +11,16 @@ camera:
 
 env:
   action_mode: "continuous"
+  spawn_switch_every_steps: 0
+
+route:
+  spawn_config_file: null
+
+reward:
+  gamma_smooth: 0.3
+
+termination:
+  success_completion: 1.0
 
 
 weather:
@@ -21,7 +31,7 @@ weather:
 training:
   algorithm: "TD3"
   policy: "CnnPolicy"
-  total_timesteps: 300000
+  total_timesteps: 200000
   learning_rate: 0.0001
   buffer_size: 10000
   batch_size: 64
@@ -29,4 +39,5 @@ training:
   tau: 0.005
   learning_starts: 1000
   noise_sigma: 0.1
+  checkpoint_freq: 2500
   seed: 0

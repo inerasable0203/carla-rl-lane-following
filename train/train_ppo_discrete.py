@@ -107,7 +107,7 @@ def main() -> None:
             check_env(env, warn=True)
 
         total_timesteps = int(training.get("total_timesteps", 200000))
-        save_freq = max(10000, int(training.get("n_steps", 256)) * 4)
+        save_freq = int(training.get("checkpoint_freq", max(10000, int(training.get("n_steps", 256)) * 4)))
 
         state_file = run_dir / "training_state.json"
 

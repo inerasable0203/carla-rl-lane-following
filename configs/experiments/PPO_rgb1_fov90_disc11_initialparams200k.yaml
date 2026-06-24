@@ -1,0 +1,45 @@
+include: "env_town11_train.yaml"
+
+experiment_id: "PPO_rgb1_fov90_disc11_initialparams200k"
+
+observation:
+  frame_stack: 1
+  frame_interval: 1
+
+camera:
+  fov: 90
+
+env:
+  action_mode: "discrete"
+
+discrete_steers:
+  - -0.5
+  - -0.4
+  - -0.3
+  - -0.2
+  - -0.1
+  - 0.0
+  - 0.1
+  - 0.2
+  - 0.3
+  - 0.4
+  - 0.5
+
+weather:
+  train_pool:
+    - "ClearNoon"
+    - "CloudyNoon"
+
+training:
+  algorithm: "PPO"
+  policy: "CnnPolicy"
+  total_timesteps: 200000
+  learning_rate: 0.0003
+  n_steps: 256
+  batch_size: 64
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.05
+  checkpoint_freq: 2500
+  seed: 0

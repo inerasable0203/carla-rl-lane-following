@@ -1,22 +1,34 @@
+import argparse
 import time
+
 import carla
 
-import argparse
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--spawn", type=int, default=0)
+parser.add_argument("--tile-stream-distance", type=float, default=2000.0)
+parser.add_argument("--actor-active-distance", type=float, default=2000.0)
+parser.add_argument("--timeout", type=float, default=120.0)
 args = parser.parse_args()
 SPAWN_INDEX = args.spawn
 
 client = carla.Client("127.0.0.1", 2000)
-client.set_timeout(60.0)
+client.set_timeout(args.timeout)
 
-print("Loading Town12...")
+print("Loading Town12 around the evaluation spawn...")
 
-world = client.load_world("Town12")
+world = client.get_world()
+if "Town12" not in world.get_map().name:
+    world = client.load_world("Town12")
 settings = world.get_settings()
-settings.tile_stream_distance = 4000
+settings.tile_stream_distance = args.tile_stream_distance
+settings.actor_active_distance = args.actor_active_distance
 world.apply_settings(settings)
 print(f"Map loaded: {world.get_map().name}")
+print(
+    f"Tile streaming distance={settings.tile_stream_distance:.0f}m, "
+    f"actor active distance={settings.actor_active_distance:.0f}m"
+)
 
 spawn_points = world.get_map().get_spawn_points()
 target = spawn_points[SPAWN_INDEX]
@@ -33,18 +45,23 @@ for i, sp in enumerate(spawn_points):
 
 print(f"가장 가까운 스폰 포인트: {nearest_idx} (거리 {nearest_dist:.1f}m)")
 
-bp = world.get_blueprint_library().find("vehicle.tesla.model3")
-bp.set_attribute("role_name", "hero")
+existing = [a for a in world.get_actors() if a.attributes.get("role_name") == "hero"]
+if existing:
+    vehicle = existing[0]
+    print(f"Reusing existing hero vehicle (id={vehicle.id})")
+else:
+    bp = world.get_blueprint_library().find("vehicle.tesla.model3")
+    bp.set_attribute("role_name", "hero")
 
-vehicle = world.try_spawn_actor(bp, spawn_points[nearest_idx])
-if not vehicle:
-    print(f"Failed at {nearest_idx}, trying {SPAWN_INDEX} directly...")
-    vehicle = world.try_spawn_actor(bp, target)
-if not vehicle:
-    print("Failed to spawn vehicle.")
-    exit(1)
+    vehicle = world.try_spawn_actor(bp, spawn_points[nearest_idx])
+    if not vehicle:
+        print(f"Failed at {nearest_idx}, trying {SPAWN_INDEX} directly...")
+        vehicle = world.try_spawn_actor(bp, target)
+    if not vehicle:
+        print("Failed to spawn vehicle.")
+        exit(1)
 
-print(f"Spawned at index {nearest_idx} (id={vehicle.id})")
+    print(f"Spawned at index {nearest_idx} (id={vehicle.id})")
 
 carla_map = world.get_map()
 wp = carla_map.get_waypoint(target.location, project_to_road=True)

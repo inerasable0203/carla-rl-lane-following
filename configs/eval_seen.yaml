@@ -4,7 +4,13 @@ route:
   route_file: "routes/town11_train_routes.json"
   route_id: "town11_train_1480"
 
+env:
+  max_episode_steps: 5000
+
+termination:
+  max_steps: 5000
+  success_completion: 1.0
+
 evaluation:
   condition: "seen"
   episodes: 5
-

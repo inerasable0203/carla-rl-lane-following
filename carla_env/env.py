@@ -14,6 +14,30 @@ from carla_env.sensors import CameraSensor, CollisionSensor
 from carla_env.termination import TerminationResult, check_termination
 
 
+class CenteredContinuousSteerBox(spaces.Box):
+    def __init__(
+        self,
+        low: np.ndarray,
+        high: np.ndarray,
+        dtype: np.dtype,
+        sample_mean: float = 0.0,
+        sample_sigma: float = 0.05,
+    ):
+        super().__init__(low=low, high=high, dtype=dtype)
+        self._sample_mean = float(sample_mean)
+        self._sample_sigma = float(sample_sigma)
+
+    def sample(self, mask=None, probability=None):
+        if mask is not None or probability is not None:
+            return super().sample(mask=mask, probability=probability)
+        sample = self.np_random.normal(
+            loc=self._sample_mean,
+            scale=self._sample_sigma,
+            size=self.shape,
+        ).astype(self.dtype)
+        return np.clip(sample, self.low, self.high).astype(self.dtype)
+
+
 class CarlaLaneFollowingEnv(gym.Env):
     metadata = {"render_modes": []}
 
@@ -32,6 +56,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self.episode_step = 0
         self.stationary_steps = 0
         self.previous_steer = 0.0
+        self._applied_steer = 0.0
         self.last_observation = None
         self._spectator_initialized = False
         self._camera_fallback_count = 0
@@ -44,6 +69,13 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._anchor_switch_every: int = int(
             config.get("env", {}).get("anchor_switch_every", 10)
         )
+        self._spawn_switch_every_steps: int = int(
+            config.get("env", {}).get("spawn_switch_every_steps", 0)
+        )
+        self._global_step_count: int = 0
+        self._last_spawn_switch_step: int = -self._spawn_switch_every_steps
+        self._held_spawn_data: dict[str, Any] | None = None
+        self._last_spawn_index: int | None = None
         self._last_map_number: int | None = None
 
         observation_config = config.get("observation", {})
@@ -69,11 +101,20 @@ class CarlaLaneFollowingEnv(gym.Env):
         action_mode = config.get("env", {}).get("action_mode", "continuous")
         self.action_mode = action_mode
         if action_mode == "continuous":
-            self.action_space = spaces.Box(
-                low=np.array([-self.max_steer], dtype=np.float32),
-                high=np.array([self.max_steer], dtype=np.float32),
-                dtype=np.float32,
-            )
+            low = np.array([-self.max_steer], dtype=np.float32)
+            high = np.array([self.max_steer], dtype=np.float32)
+            env_config = config.get("env", {})
+            random_action_sigma = env_config.get("continuous_random_action_sigma")
+            if random_action_sigma is not None and float(random_action_sigma) > 0.0:
+                self.action_space = CenteredContinuousSteerBox(
+                    low=low,
+                    high=high,
+                    dtype=np.float32,
+                    sample_mean=float(env_config.get("continuous_random_action_mean", 0.0)),
+                    sample_sigma=float(random_action_sigma),
+                )
+            else:
+                self.action_space = spaces.Box(low=low, high=high, dtype=np.float32)
         elif action_mode == "discrete":
             self.action_space = spaces.Discrete(len(self.discrete_steers))
         else:
@@ -84,12 +125,14 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._total_episodes += 1
         self._cleanup_actors()
         self._ensure_connected()
-        self._maybe_rotate_hero_anchor()
+        if self._spawn_switch_every_steps <= 0:
+            self._maybe_rotate_hero_anchor()
         self._apply_weather()
         self._spawn_vehicle_and_sensors()
         self.episode_step = 0
         self.stationary_steps = 0
         self.previous_steer = 0.0
+        self._applied_steer = 0.0
         if self.collision_sensor:
             self.collision_sensor.reset()
         if self.camera:
@@ -129,10 +172,11 @@ class CarlaLaneFollowingEnv(gym.Env):
         if self.vehicle is None:
             raise RuntimeError("Call reset() before step().")
 
-        steer = self._action_to_steer(action)
-        self._apply_vehicle_control(steer)
+        target_steer = self._action_to_steer(action)
+        steer = self._apply_vehicle_control(target_steer)
         self._tick()
         self.episode_step += 1
+        self._global_step_count += 1
         self._update_spectator()
 
         observation = self._read_observation()
@@ -258,8 +302,8 @@ class CarlaLaneFollowingEnv(gym.Env):
             self.world.apply_settings(settings)
 
         settings = self.world.get_settings()
-        settings.tile_stream_distance = 2000
-        settings.actor_active_distance = 2000
+        settings.tile_stream_distance = float(carla_config.get("tile_stream_distance", 2000))
+        settings.actor_active_distance = float(carla_config.get("actor_active_distance", 2000))
         self.world.apply_settings(settings)
 
         self._spawn_hero_anchor()
@@ -351,7 +395,7 @@ class CarlaLaneFollowingEnv(gym.Env):
         self._lift_hero_anchor()
 
     def _maybe_rotate_hero_anchor(self) -> None:
-        """anchor_switch_every 에피소드마다 hero anchor를 다음 위치로 이동한다."""
+        """anchor_switch_every 에피소드마다 스폰 그룹을 다음 위치로 이동한다."""
         if not self._use_random_spawn():
             return
         if self.hero_anchor is None:
@@ -363,28 +407,69 @@ class CarlaLaneFollowingEnv(gym.Env):
         if (self._total_episodes - 1) % self._anchor_switch_every != 0:
             return
 
-        import carla
         self._anchor_cycle_index = (self._anchor_cycle_index + 1) % len(anchors)
         anchor_data = anchors[self._anchor_cycle_index]
-        sp = self.world.get_map().get_spawn_points()[anchor_data["index"]]
+        self._move_spawn_group(anchor_data["index"], f"episode {self._total_episodes}")
+
+    def _move_spawn_group(self, group_index: int, reason: str) -> None:
+        if self.hero_anchor is None:
+            return
+        import carla
+        sp = self.world.get_map().get_spawn_points()[int(group_index)]
         self.hero_anchor.set_location(
             carla.Location(x=sp.location.x, y=sp.location.y, z=sp.location.z + 100.0)
         )
-        self._current_hero_anchor_index = anchor_data["index"]
-        print(f"[Hero] anchor 이동 → index={anchor_data['index']} (ep {self._total_episodes})")
-        # 타일 로딩 대기
+        self._current_hero_anchor_index = int(group_index)
+        print(f"[Hero] spawn group -> index={group_index} ({reason})")
         for _ in range(60):
             self._tick()
 
     def _sample_training_spawn(self) -> int:
-        """현재 hero anchor가 커버하는 spawn 중 랜덤 선택. 블랙리스트 spawn 제외."""
+        """훈련 스폰을 선택한다. step 기반 전환이 켜져 있으면 지정 스텝 동안 같은 스폰을 유지한다."""
         import random as _random
+
+        excluded: set[int] = set()
+        route_config = self.config.get("route", {})
+        for key in ("exclude_spawn_indices", "removed_slow_spawns", "removed_unstable_spawns"):
+            excluded.update(int(v) for v in route_config.get(key, []))
+            excluded.update(int(v) for v in self._spawn_config.get(key, []))
+
         spawns = self._spawn_config["training_spawns"]
-        local_spawns = [s for s in spawns if s["hero_anchor"] == self._current_hero_anchor_index]
-        if not local_spawns:
-            local_spawns = spawns
-        filtered = local_spawns
-        selected = _random.choice(filtered)
+        if self._spawn_switch_every_steps > 0:
+            held_is_valid = (
+                self._held_spawn_data is not None
+                and int(self._held_spawn_data["index"]) not in excluded
+            )
+            steps_since_switch = self._global_step_count - self._last_spawn_switch_step
+            if held_is_valid and steps_since_switch < self._spawn_switch_every_steps:
+                selected = self._held_spawn_data
+            else:
+                filtered = [s for s in spawns if int(s["index"]) not in excluded]
+                if not filtered:
+                    raise RuntimeError("No training spawn remains after applying excluded spawn indices.")
+                selected = _random.choice(filtered)
+                self._held_spawn_data = selected
+                self._last_spawn_switch_step = self._global_step_count
+                group_index = int(selected["hero_anchor"])
+                if group_index != self._current_hero_anchor_index:
+                    self._move_spawn_group(
+                        group_index,
+                        f"spawn switch at step {self._global_step_count}",
+                    )
+        else:
+            local_spawns = [s for s in spawns if s["hero_anchor"] == self._current_hero_anchor_index]
+            if not local_spawns:
+                local_spawns = spawns
+            filtered = [s for s in local_spawns if int(s["index"]) not in excluded]
+            if not filtered:
+                filtered = [s for s in spawns if int(s["index"]) not in excluded]
+            if not filtered:
+                raise RuntimeError("No training spawn remains after applying excluded spawn indices.")
+            selected = _random.choice(filtered)
+
+        group_index = int(selected.get("hero_anchor", -1))
+        if group_index >= 0:
+            self._current_hero_anchor_index = group_index
         self._last_spawn_index = int(selected["index"])
         self._last_map_number = int(selected.get("map_number", -1))
         return self._last_spawn_index
@@ -446,16 +531,23 @@ class CarlaLaneFollowingEnv(gym.Env):
             frames.append(history[idx])
         return np.concatenate(frames, axis=2)  # (H, W, 3*frame_stack)
 
-    def _apply_vehicle_control(self, steer: float) -> None:
+    def _apply_vehicle_control(self, steer: float) -> float:
         import carla
 
         vehicle_config = self.config.get("vehicle", {})
+        max_delta = vehicle_config.get("max_steer_delta_per_step")
+        if max_delta is not None:
+            max_delta = float(max_delta)
+            delta = float(np.clip(steer - self._applied_steer, -max_delta, max_delta))
+            steer = self._applied_steer + delta
+        self._applied_steer = float(np.clip(steer, -self.max_steer, self.max_steer))
         control = carla.VehicleControl(
             throttle=float(vehicle_config.get("fixed_throttle", 0.30)),
-            steer=float(steer),
+            steer=self._applied_steer,
             brake=float(vehicle_config.get("brake", 0.0)),
         )
         self.vehicle.apply_control(control)
+        return self._applied_steer
 
     def _tick(self) -> None:
         if bool(self.config.get("carla", {}).get("synchronous_mode", True)):
@@ -546,6 +638,11 @@ class CarlaLaneFollowingEnv(gym.Env):
         )
         return {
             "route_id": self.route_definition.route_id if self.route_definition else None,
+            "spawn_index": self._last_spawn_index,
+            "spawn_group_index": self._current_hero_anchor_index,
+            "global_step_count": self._global_step_count,
+            "spawn_switch_every_steps": self._spawn_switch_every_steps,
+            "map_number": self._last_map_number,
             "town": self.config.get("carla", {}).get("town"),
             "weather": self._current_weather_name,
             "lateral_error": float(metrics.lateral_error),

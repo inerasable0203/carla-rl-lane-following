@@ -34,7 +34,9 @@ def main() -> None:
     client = carla.Client(carla_config.get("host", "127.0.0.1"), int(carla_config.get("port", 2000)))
     client.set_timeout(float(carla_config.get("timeout_seconds", 10.0)))
     configured_town = carla_config.get("town")
-    world = client.load_world(configured_town) if configured_town else client.get_world()
+    world = client.get_world()
+    if configured_town and configured_town not in world.get_map().name and args.check_maps is not None:
+        world = client.load_world(configured_town)
 
     print("CARLA connection OK")
     print(f"Server version: {client.get_server_version()}")

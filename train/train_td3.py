@@ -39,7 +39,7 @@ def main() -> None:
 
     with open(run_dir / "config.yaml", "w") as f:
         yaml.dump(config, f, allow_unicode=True)
-    print(f"Run directory: {run_dir}")
+    print(f"Run directory: {run_dir}", flush=True)
 
     try:
         if args.check_env:
@@ -67,15 +67,21 @@ def main() -> None:
         )
 
         total_timesteps = int(training.get("total_timesteps", 300000))
-        save_freq = max(10000, total_timesteps // 30)
+        save_freq = int(training.get("checkpoint_freq", max(10000, total_timesteps // 30)))
+        state_file = run_dir / "training_state.json"
         callbacks = CallbackList([
-            CarlaProgressCallback(print_every_n_episodes=1),
+            CarlaProgressCallback(print_every_n_episodes=1, state_file=state_file),
             CheckpointCallback(save_freq=save_freq, save_path=str(run_dir), name_prefix="checkpoint"),
         ])
 
+        print(
+            f"Training TD3 for {total_timesteps} steps "
+            f"(checkpoint every {save_freq} steps).",
+            flush=True,
+        )
         model.learn(total_timesteps=total_timesteps, callback=callbacks)
         model.save(run_dir / "final")
-        print(f"Final model saved: {run_dir / 'final'}.zip")
+        print(f"Final model saved: {run_dir / 'final'}.zip", flush=True)
     finally:
         env.close()
 
